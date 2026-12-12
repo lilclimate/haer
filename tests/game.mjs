@@ -3,6 +3,7 @@ import {chromium} from 'playwright'
 import {mkdir,writeFile} from 'node:fs/promises'
 import {pathToFileURL} from 'node:url'
 import {resolve} from 'node:path'
+import {verifyTravel} from './travel.mjs'
 
 const file=pathToFileURL(resolve('哈儿的移动城堡.html')).href
 const dir='output/qa'
@@ -43,7 +44,7 @@ try{
     const s=await state()
     await writeFile(dir+'/'+name+'.json',JSON.stringify(s,null,2))
     assert.deepEqual(faults,[])
-    console.log(name,s.mode,s.near,s.active,s.cards)
+    console.log(name,s.travel,s.mode,s.near,s.active,s.cards)
   }
   const seed=async p=>{
     await page.evaluate(p=>sessionStorage.setItem('fixture',JSON.stringify(p)),p)
@@ -175,6 +176,7 @@ try{
   await page.setViewportSize({width:1024,height:768})
   await seed({x:0,z:32,cards:[]})
   await snap('four-three')
+  await verifyTravel({page,seed,advance,state,click,snap,go})
   assert.deepEqual(faults,[])
   console.log('Offline Chromium checks passed.')
 }finally{await browser.close()}

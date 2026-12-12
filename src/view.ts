@@ -1,6 +1,6 @@
 import {horizon} from './sky'
 import * as T from 'three'
-import {canStand,createWorld,heightAt,pickSurfaces} from './world'
+import {cliffView,createWorld,heightAt,onSummit,pickSurfaces,summit,type Travel} from './world'
 import {createCastle} from './castle'
 import {createSpots} from './spots'
 import type {Journey} from './game'
@@ -15,10 +15,32 @@ function discMap(paint:(ctx:CanvasRenderingContext2D)=>void) {
   return tex
 }
 const round=(c:CanvasRenderingContext2D,r:number)=>{c.beginPath();c.arc(0,0,r,0,2*Math.PI)}
-function prints(c:CanvasRenderingContext2D,invalid:boolean){
+function prints(c:CanvasRenderingContext2D,travel:Travel,invalid=false){
+  if(travel==='fly'){
+    for(const r of [97,68,15]){
+      round(c,r);c.lineWidth=17;c.strokeStyle=invalid?'#ad382d':'#92491d99';c.stroke()
+      c.lineWidth=10;c.strokeStyle='#fff59d';c.stroke()
+    }
+    if(invalid){c.lineWidth=18;c.strokeStyle='#ad382d';c.beginPath();c.moveTo(68,-68);c.lineTo(-68,68);c.stroke()}
+    return
+  }
   round(c,105);c.fillStyle=invalid?'#ad382d':'#204c41';c.fill()
   c.lineWidth=10;c.strokeStyle='#fff5d2';c.stroke()
-  for(let i=0;i<2;i++){
+  c.fillStyle='#fff3ba';c.lineCap='round'
+  if(travel==='climb'){
+    c.beginPath();c.ellipse(0,33,43,30,0,0,Math.PI*2);c.fill()
+    for(const x of [-48,0,48]){
+      const y=x?-9:-31
+      c.beginPath();c.moveTo(x-17,y);c.quadraticCurveTo(x,y-74,x+17,y)
+      c.arc(x,y,17,0,Math.PI);c.fill()
+    }
+  }else if(travel==='swim'){
+    for(const y of [-32,5,42]){
+      c.beginPath();c.moveTo(-64,y)
+      for(let x=-64;x<64;x+=32)c.quadraticCurveTo(x+16,y+(x%64?19:-19),x+32,y)
+      c.stroke()
+    }
+  }else for(let i=0;i<2;i++){
     c.save();c.translate(i?28:-28,i?-15:16)
     c.rotate(i?.24:-.24);c.fillStyle='#fff3ba'
     c.beginPath();c.ellipse(0,-12,19,32,0,0,Math.PI*2);c.fill()
@@ -31,7 +53,7 @@ export function createView(g:Journey,host:HTMLElement){
   const canvas=document.createElement('canvas');canvas.id='world';host.append(canvas)
   const renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'high-performance'})
   renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap
-  const scene=new T.Scene(),camera=new T.PerspectiveCamera(42,1,.22,103)
+  const scene=new T.Scene(),camera=new T.PerspectiveCamera(42,1,.22,330)
   const fog=new T.Fog(0xd3eef1,31,85)
   scene.fog=fog;scene.background=fog.color
   const hemi=new T.HemisphereLight(0xfff8ee,0xf3d3b8,1.62)
@@ -71,7 +93,17 @@ export function createView(g:Journey,host:HTMLElement){
     round(c,96);c.strokeStyle='#ffffd7';c.lineWidth=3;c.stroke()
     round(c,103);c.lineWidth=1.6;c.stroke()
   }),5.1)
-  const footprint=decal(discMap(c=>prints(c,false)),1.58)
+  const marks={walk:1.58,climb:1.85,swim:2.1,fly:3.6}
+  const targets=new Map<Travel,ReturnType<typeof decal>>()
+  const rejected=new Map<Travel,T.Texture>()
+  for(const name of Object.keys(marks) as Travel[]){
+    const mark=decal(discMap(c=>prints(c,name)),marks[name])
+    mark.visible=false
+    targets.set(name,mark);rejected.set(name,discMap(c=>prints(c,name,true)))
+  }
+  // A flight target must remain visible above the trees it points to.
+  const beacon=targets.get('fly')!
+  beacon.material.depthTest=false;beacon.renderOrder=8
   const sole=discMap(c=>{
     c.fillStyle='#734428'
     for(const y of [-88,-53,-18,17,65]){
@@ -82,20 +114,20 @@ export function createView(g:Journey,host:HTMLElement){
   let lastStep=0
   function tracks(){
     const step=Math.floor(g.distance/1.1)
-    if(step!==lastStep){
+    if(step!==lastStep&&g.travel==='walk'&&!g.change){
       const mark=trail[step%trail.length]
       const side=step%2?.704:-.704,cos=Math.cos(g.yaw),sin=Math.sin(g.yaw)
       lay(mark.mesh,g.x+side*cos-.55*sin,g.z-side*sin-.55*cos,.033,g.yaw)
       mark.at=g.time
-      lastStep=step
     }
+    lastStep=step
     for(const {mesh,at} of trail){
       mesh.visible=g.time-at<3.4
       if(mesh.visible)mesh.material.opacity=.36*(1-smooth((g.time-at)/3.4))
     }
   }
   // Keep a rejected click visible even when the clicked trunk hides the ground.
-  const no=new T.Sprite(new T.SpriteMaterial({map:discMap(c=>prints(c,true)),depthTest:false,depthWrite:false,sizeAttenuation:false}))
+  const no=new T.Sprite(new T.SpriteMaterial({map:rejected.get('walk'),depthTest:false,depthWrite:false,sizeAttenuation:false}))
   no.renderOrder=10;no.scale.setScalar(.054);scene.add(no)
   const hitPoint=new T.Vector3()
   const aim=new T.Raycaster()
@@ -106,43 +138,64 @@ export function createView(g:Journey,host:HTMLElement){
     if(!hit)return null
     hitPoint.copy(hit.point)
     const {x,z}=hit.point
-    return {x,z,blocked:!!hit.object.userData.blocked||!canStand(x,z)}
+    return {x,z,blocked:!!hit.object.userData.blocked}
   }
   function project(x:number,z:number){
-    const p=new T.Vector3(x,heightAt(x,z),z).project(camera)
+    const p=new T.Vector3(x,Math.max(0,heightAt(x,z)),z).project(camera)
     return {x:Math.round((1+p.x)*innerWidth/2),y:Math.round((1-p.y)*innerHeight/2),visible:Math.abs(p.x)<1&&Math.abs(p.y)<1&&p.z<1}
   }
-  let followX=g.x,followZ=g.z,followY=heightAt(g.x,g.z)
+  let followX=g.x,followZ=g.z,followY=g.baseY
   let lastTime=-1
   function draw(force=false){
     const dt=Math.max(0,g.time-(lastTime<0?g.time:lastTime))
     if(g.album&&!force&&lastTime>=0)return
     lastTime=g.time
-    const {x,z,time:t}=g,y=heightAt(x,z)
+    const {x,z,time:t,baseY:y,airborne:air}=g
     const k=dt===0?1:1-Math.exp(-dt*6)
     followX+=(x-followX)*k;followZ+=(z-followZ)*k;followY+=(y-followY)*k
-    const open=smooth(g.openness),zoom=Math.max(1,1.56/camera.aspect)*(1+.14*open)
-    camera.position.set(followX,followY+9.25*zoom,followZ+16.1*zoom)
-    camera.lookAt(followX,followY+2.68+.75*open*smooth((14-Math.hypot(x+39,z+62))/9),followZ-2.25)
+    const blend=(mode:Travel)=>g.change
+      ? (g.change.to===mode?smooth(g.change.progress):g.change.from===mode?1-smooth(g.change.progress):0)
+      : Number(g.travel===mode)
+    const open=smooth(g.openness),climb=blend('climb'),swim=blend('swim')*(1-air)
+    // Show the ascent on either side without hiding it under the map.
+    // At the top, first let the player see the balcony unfold up close,
+    // then ease back to frame both shores. Closing reverses the current view.
+    const dx=Math.abs(x-summit.x),dz=Math.abs(z-summit.z)
+    const base=smooth((30-dx)/10)*smooth((9-dz)/5)*smooth((dx-8)/11)*(1-air)
+    const viewing=g.mode==='viewing'||g.mode==='closing'
+    const vista=onSummit(x,z)&&viewing?smooth(g.elapsed/3.8)*open:0
+    const panorama=5.25*vista*Math.max(1,1.78/camera.aspect)
+    const zoom=Math.max(1,1.56/camera.aspect)*(1+.14*open+.17*swim+.65*base)+panorama
+    const cliff=cliffView(x,z)*(1-air)
+    const pan=followX+(29-followX)*vista-Math.sign(x-summit.x)*base*5.6
+    const lift=9.25+6*Math.max(climb,vista)+5*base+8.75*cliff+13*air
+    camera.position.set(pan,followY+lift*zoom,followZ+(16.1-10*cliff+4.4*air)*zoom)
+    const focus=2.68+.75*open*smooth((14-Math.hypot(x+39,z+62))/9)-.56*swim
+    camera.lookAt(pan,followY+focus-air*(1.6+followY*.47),followZ-2.25+air*1.8)
     camera.updateMatrixWorld()
-    const shade=smooth((21-Math.hypot(x-63,z+60))/14)
-    sky(x,z,shade)
+    const shade=smooth((21-Math.hypot(x-63,z+60))/14)*(1-air)
+    sky(x,z,shade,vista)
     hemi.intensity=1.58-shade*.87;sun.intensity=2.17-shade*1.84
     fog.color.set(0xd6eff6).lerp(new T.Color(0x508084),shade)
-    fog.near=29-shade*10;fog.far=83-shade*24
-    sun.position.set(x-17,31,z+11);sun.target.position.set(x,0,z-4)
+    const pullback=panorama*25
+    fog.near=29-shade*10+pullback;fog.far=83-shade*24+pullback
+    sun.position.set(x-17,y+31,z+11);sun.target.position.set(x,y,z-4)
     castle.root.position.set(x,y,z);castle.root.rotation.y=g.yaw
-    castle.update(t,dt,g.distance,g.mode==='walking',g.openness)
+    castle.update(g,dt)
     world.update(t,dt,x,z,camera)
     sites.update(t,dt,x,z,g.yaw,g.active,g.elapsed)
     tracks()
-    contact.scale.x=4.5+open*2;lay(contact,x,z,.044)
+    contact.scale.x=4.5+open*2;contact.material.opacity=1-.72*air;lay(contact,x,z,.044)
     ring.visible=g.hint>=0
     if(ring.visible){ring.material.opacity=.91+.09*Math.sin(t*4);lay(ring,x,z,.071)}
     const target=g.destination
-    footprint.visible=!!target;no.visible=!!g.invalid
-    if(target)lay(footprint,target.x,target.z,.094)
-    if(g.invalid){no.position.copy(hitPoint);no.material.opacity=clamp((g.invalid.until-t)*4)}
+    for(const [name,mark] of targets)mark.visible=!!target&&name===g.travel
+    if(target)lay(targets.get(g.travel)!,target.x,target.z,.094)
+    no.visible=!!g.invalid
+    if(g.invalid){
+      no.material.map=rejected.get(g.travel)!
+      no.position.copy(hitPoint);no.material.opacity=clamp((g.invalid.until-t)*4)
+    }
     renderer.render(scene,camera)
   }
   function resize(){

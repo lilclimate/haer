@@ -4,14 +4,27 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 // Coordinates are in metres. North is -Z. The road is a route through open
 // country, not a boundary for the player or for the pathfinder.
 type Point = [number, number]
+export type Travel = 'walk'|'climb'|'swim'|'fly'
+export const summit = {x:-40,z:7}
+export const climbBases = [{x:-19,z:7},{x:-61,z:7}]
+export const beaches = [
+  {land:{x:10,z:24},water:{x:14,z:24}},
+  {land:{x:115,z:11},water:{x:110,z:11}}
+]
 export const MAIN_ROAD: Point[] = [[-94,20],[-78,27],[-61,22],[-42,24],[-22,34],[0,32],[12,36],[29,45],[51,46],[73,46],[95,40],[112,35],[117,28],[116,20],[105,20]]
 export const NORTH_ROAD: Point[] = [[116,20],[119,7],[118,-8],[112,-17],[105,-22],[105,-38],[96,-49],[82,-51],[63,-60],[47,-66],[22,-60],[2,-65],[-17,-61],[-39,-62],[-57,-56],[-70,-39],[-87,-27],[-92,-8],[-94,20]]
-const paths: Point[][] = [
+const roads: Point[][] = [
   MAIN_ROAD, NORTH_ROAD, [[0,32],[-3,26],[-5,21],[-7.5,21.66],[-11,21],[-12,16],[-20,3],[-20,-14],[-29,-36],[-39,-62]],
   [[0,32],[5,29],[10,24]], [[-5,21],[-7.5,21.66],[-21,21],[-42,24]],
   [[-20,-14],[-4,-25],[13,-31],[29,-38],[48,-40],[63,-60]],
   [[-87,-27],[-66,-16],[-46,-10],[-20,-14]]
 ]
+const trails: Point[][] = [
+  [[-21,21],[-20,13],[-19,7],[-20,3]],
+  [[-61,22],[-62,15],[-61,7]],
+  [[119,7],[117,11],[115,11]]
+]
+export const paths=[...roads,...trails]
 export const pickSurfaces: T.Object3D[] = []
 const {sin, cos, min, max, sqrt, abs, floor, exp, PI} = Math
 const sq = (n:number) => n*n
@@ -26,13 +39,31 @@ function dice(seed:number) {
 function margin(x:number,z:number) {
   return min(x+110,130-x,z+95,68-z)
 }
+// The long east and west faces meet the same level summit. The narrower
+// north and south faces are cliffs, outside the two climbing trails.
+function ridge(x:number,z:number) {
+  const u=max(0,abs(x-summit.x)-6)/13
+  const v=max(0,abs(z-summit.z)-4.5)/6.5
+  return sqrt(u*u+v*v)
+}
+export function isMountain(x:number,z:number) {
+  return abs(x-summit.x)<20 && abs(z-summit.z)<12 && ridge(x,z)<1.06
+}
+export function onSummit(x:number,z:number) {
+  return abs(x-summit.x)<=4.8 && abs(z-summit.z)<=3.4
+}
+export function cliffView(x:number,z:number) {
+  // Lift the camera before it crosses the ridge from the north.
+  return ease((24-abs(x-summit.x))/12)*ease((z+29)/18)*ease((-z+.5)/5)
+}
 // The lake and the crescent bay overlap. The northern outlet continues under
 // the wooden bridge. A positive distance means dry ground.
-function shore(x:number,z:number) {
+function shore(x:number,z:number,legacy=false) {
   if (x < -5 || z > 55 || z < -53) return 20
   const main = (sqrt(sq((x-62)/51.9)+sq((z-5)/35.5))-1)*39
   const bay = (sqrt(sq((x-33.7)/22.8)+sq((z-20.5)/18.7))-1)*21
-  const outlet = x>55 ? abs(z+30-1.7*sin(.11*(x-105)))-4.9 : 20
+  const side=abs(z+30-1.7*sin(.11*(x-105)))
+  const outlet=legacy?(x>55?side-4.9:20):sqrt(sq(side)+sq(max(0,60-x,x-135)))-4.9
   return min(main,bay,outlet)
 }
 function landscape(x:number,z:number) {
@@ -41,7 +72,12 @@ function landscape(x:number,z:number) {
   const border = max(0,3-margin(x,z))
   const hills = .94+.52*sin(x*.11+z*.03)*cos(z*.12)+.39*sin(z*.065-x*.057)
     +.16*sin(z*.21+x*.14)+1.14*exp(-.011*(sq(x+7)+sq(z-17)))
-  const y = .76*(1-exp(-d*.35))+ease(d/13)*hills + min(15-13.5*ease((z-52)/14),.085*border*border)*(.81+.21*sin(x*.37+z*.34))
+  const y = .76*(1-exp(-d*.35))+ease(d/13)*hills + ease(d/8)*min(15-13.5*ease((z-52)/14),.085*border*border)*(.81+.21*sin(x*.37+z*.34))
+  if(isMountain(x,z)){
+    // Mostly even grade along each face, with soft shoulders at both ends.
+    const t=clamp(1-ridge(x,z))
+    return y+(12-y)*(.7*t+.3*ease(t))
+  }
   // Flatten the ground beneath both ends of each deck.
   const ramp = max(ease((6-abs(z-20))/3)*ease((x-104)/4)*ease((120-x)/7),
     ease((7-abs(x-105))/4)*ease((15-abs(z+30))/7))
@@ -56,15 +92,22 @@ export function heightAt(x:number,z:number) {
   const h = deck(x,z)
   return h>=0 ? h : landscape(x,z)
 }
+export function isWater(x:number,z:number) {
+  return shore(x,z)<0 && deck(x,z)<0
+}
+export function nearBank(x:number,z:number) {
+  return shore(x,z)>-4.2
+}
 function dry(x:number,z:number) {
-  if (!(x>=-110 && x<=130 && z>=-95 && z<=68)) return false
+  if (!(margin(x,z)>=0)) return false
+  if (isMountain(x,z)) return onSummit(x,z)
   if (abs(x-105)<=2.09 && abs(z+30)<8.35) return true
   if (x>=102.7 && x<113 && abs(z-20)<=(x<=107.3 ? 2.3 : 1.7)) return true
   return shore(x,z)>=.72
 }
-function roadDistance(x:number,z:number) {
+function roadDistance(x:number,z:number,network=paths) {
   let d2 = 1000
-  for (const points of paths) for(let i=1;i<points.length;i++) {
+  for (const points of network) for(let i=1;i<points.length;i++) {
     const a=points[i-1], b=points[i]
     const dx=b[0]-a[0], dz=b[1]-a[1]
     const t=clamp(((x-a[0])*dx+(z-a[1])*dz)/(dx*dx+dz*dz))
@@ -73,12 +116,12 @@ function roadDistance(x:number,z:number) {
   return sqrt(d2)
 }
 type Feature = {x:number,z:number,r:number,h:number,kind:number,angle:number}
-const features: Feature[] = []
+const generated: Feature[] = []
 const buckets = new Map<number,Feature[]>()
 function cell(x:number,z:number) {return floor(x/8)+floor(z/8)*64}
 function plant(x:number,z:number,r:number,h:number,kind:number,angle=0) {
   const feature={x,z,r,h,kind,angle}
-  features.push(feature)
+  generated.push(feature)
   const key=cell(x,z)
   for(let a=-1;a<=1;a++) for(let b=-1;b<=1;b++) {
     const k=key+a+64*b
@@ -94,6 +137,31 @@ export function canStand(x:number,z:number) {
     if (sq(x-p.x)+sq(z-p.z)<sq(p.r+2.7)) return false
   }
   return true
+}
+// Leave space for both floats beside masonry, bridge legs and the bank.
+function clearOfDecks(x:number,z:number,pad:number) {
+  return !(abs(x-105)<2.85+pad && abs(z+30)<8.4+pad ||
+           x>102-pad && x<113+pad && abs(z-20)<3+pad)
+}
+function openLake(x:number,z:number,pad:number) {
+  // The stream beyond the bridge has no swimming connection to either beach.
+  return margin(x,z)>=0 && !(x>105 && z<-20) && shore(x,z)<=-pad && clearOfDecks(x,z,pad+.25)
+}
+export function canTravel(travel:Travel,x:number,z:number) {
+  switch(travel){
+    case 'walk': return canStand(x,z)
+    case 'climb': return abs(x-summit.x)<=23.5 && abs(z-summit.z)<=3.4
+    case 'swim': return openLake(x,z,2.05)
+    case 'fly': return margin(x,z)>=0
+  }
+}
+export function shoreTransfer(travel:Travel,x:number,z:number) {
+  if((travel!=='walk'&&travel!=='swim')||!canTravel(travel,x,z))return null
+  for(const {land,water} of beaches){
+    const from=travel==='walk'?land:water
+    if(sq(x-from.x)+sq(z-from.z)<=25)return travel==='walk'?water:land
+  }
+  return null
 }
 // Kind -1 is a landmark assembled by the scenery module. Keep its trunk
 // pickable without treating the sail tips or the canopy as obstacles.
@@ -112,7 +180,7 @@ function layout() {
   plant(10.4,39.3,.41,4.5,1)
   for(let i=0;i<2850;i++){
     const x=-114+248*rand(), z=-99+171*rand()
-    if (shore(x,z)<2 || roadDistance(x,z)<4.85) continue
+    if (shore(x,z,true)<2 || roadDistance(x,z,roads)<4.85) continue
     if (x>-17 && x<18 && z>8 && z<42) continue
     if (sq(x+94)+sq(z-20)<95 || sq(x+40)+sq(z+65)<62 || sq(x-63)+sq(z+60)<47) continue
     if (min(abs(x-105)+abs(z+30),abs(x-108)+abs(z-20))<15) continue
@@ -127,6 +195,49 @@ function layout() {
   }
 }
 layout()
+
+// Keep the v1.0 placement sequence. Carve out only the new trails and beaches
+// afterwards so existing saves elsewhere never gain a tree under their feet.
+const cleared=new Set(generated.filter(p=>
+  abs(p.x-summit.x)<27 && abs(p.z-summit.z)<13 ||
+  beaches.some(b=>sq(b.land.x-p.x)+sq(b.land.z-p.z)<49) ||
+  roadDistance(p.x,p.z,trails)<4.85
+))
+const features=generated.filter(p=>!cleared.has(p))
+for(const [key,nearby] of buckets)buckets.set(key,nearby.filter(p=>!cleared.has(p)))
+
+// Take-off and landing need a wider footprint than walking. The tall
+// landmarks have spinning sails or spreading branches beyond their trunks.
+function radius(p:Feature) {
+  if(p.kind===-1)return p.h===8?6:2.3
+  return p.kind===5?p.r:.44*p.h
+}
+export function landingAt(x:number,z:number):'walk'|'swim'|null {
+  if(margin(x,z)<2.7 || !clearOfDecks(x,z,3.4))return null
+  const d=shore(x,z)
+  if(d<0)return openLake(x,z,3.2)?'swim':null
+  if(d<2.2 || !canStand(x,z))return null
+  if(!onSummit(x,z) && ridge(x,z)<1.4)return null
+  const near=buckets.get(cell(x,z))
+  if(near?.some(p=>sq(x-p.x)+sq(z-p.z)<sq(radius(p)+2)))return null
+  return 'walk'
+}
+// A smooth envelope around each obstacle starts the ascent well before
+// reaching its crown. It also works in reverse and while changing direction.
+const obstacles=features.map(p=>({
+  x:p.x,z:p.z,r:radius(p)+2,
+  top:landscape(p.x,p.z)+(p.kind===-1?p.h+3:p.h*1.06)+3.8
+}))
+export function flightHeight(x:number,z:number){
+  const dx=max(0,abs(x-summit.x)-8),dz=max(0,abs(z-summit.z)-6.5)
+  let y=8+8.5*ease(1-sqrt(dx*dx+dz*dz)/22)
+  for(const p of obstacles){
+    if(p.top<=y)continue
+    const d2=sq(p.x-x)+sq(p.z-z)
+    if(d2<sq(p.r+15))y=max(y,8+(p.top-8)*ease(1-(sqrt(d2)-p.r)/15))
+  }
+  return y
+}
 
 const x0=-142, z0=-128, width=312, depth=232
 function meadowTexture() {
@@ -169,13 +280,24 @@ function meadowTexture() {
     daub(62,5,51.9+extra,35.5+extra,c)
     daub(33.7,20.5,22.8+extra,18.7+extra,c)
     g.beginPath()
-    for(let i=55;i<172;i++) g.lineTo(i,-30+1.7*sin(.11*(i-105)))
+    for(let i=60;i<=135;i++) g.lineTo(i,-30+1.7*sin(.11*(i-105)))
+    g.lineCap='round'
     g.lineWidth=9.8+2*extra;g.strokeStyle=c;g.stroke()
   }
-  banks(2.6,'#ebd99255')
-  banks(1.65,'#dfce87c2')
-  banks(.91,'#ffdfaa')
-  banks(.32,'#faefd1')
+  banks(1.6,'#ebd99255')
+  banks(.84,'#dfce87c2')
+  banks(.43,'#ffdfaa')
+  banks(.2,'#faefd1')
+  for(const {land,water} of beaches){
+    const x=(water.x+land.x)*.5,z=land.z
+    daub(x,z,6.1,6.6,'#e7d082a6')
+    daub(x,z,5.5,6,'#ffdfa2')
+    daub(x,z,4,5.4,'#fff1c6')
+    for(let i=0;i<180;i++){
+      const a=rand()*2*PI,r=sqrt(rand())
+      daub(x+5.5*cos(a)*r,z+6*sin(a)*r,.08+.2*rand(),.08,i%3?'#cc8e4730':'#fff8d0c2')
+    }
+  }
   g.lineCap='round'
   g.lineJoin='round'
   // Several translucent strokes soften the verge without hiding the
@@ -204,6 +326,54 @@ function meadowTexture() {
       }
     }
   }
+  // Painted wave motifs sit on dry sand, leaving the transfer path clear.
+  for(const {land} of beaches)for(const side of [-1,1]){
+    const x=land.x+(land.x<62?-1:1)*.58,z=land.z+side*3.62
+    daub(x,z,1.67,1.16,'#cb995a')
+    daub(x,z,1.64,1.04,'#fff4cf')
+    for(let j=-1;j<=1;j++){
+      g.strokeStyle='#39929a';g.lineWidth=.19
+      g.beginPath()
+      for(let k=0;k<=24;k++)g.lineTo(x+(k-12)*.093,z+j*.41+.13*sin(k*PI/6))
+      g.stroke()
+    }
+  }
+  // The two climbable sides are broken into rows of pale rock. The darker
+  // cliff faces follow the exact rounded profile used by the height field.
+  g.save()
+  g.translate(summit.x,summit.z)
+  for(const [r,c] of [[1.02,'#9f995f'],[.98,'#8d795e'],[.88,'#b8a17d'],
+    [.73,'#94856c'],[.65,'#9d9075'],[.45,'#c5ae84'],[.32,'#a29070'],[.12,'#7f993c']] as const){
+    const u=13*r,v=6.5*r
+    g.fillStyle=c;g.beginPath()
+    g.roundRect(-6-u,-4.5-v,12+2*u,9+2*v,{x:u,y:v});g.fill()
+  }
+  for(let i=0;i<1050;i++){
+    const x=rand()*38-19,z=rand()*22-11,r=ridge(summit.x+x,summit.z+z)
+    if(r>.98||r<.1)continue
+    const w=.25+rand()*.85
+    daub(x,z,w,.12+rand()*.23,i%3?'#ffe7af35':'#543e3339',.2*rand()-.1)
+  }
+  for(const side of [-1,1]){
+    for(let i=0;i<10;i++){
+      const x=side*(6.9+1.33*i)
+      for(let j=-3;j<=3;j++){
+        const z=j*1.22+rand()*.25-.13,w=.49+rand()*.13
+        daub(x,z,.79,.75,'#896c53')
+        daub(x-side*.06,z,.66,.68,'#a88464')
+        daub(x-side*.15,z,w,.61,['#dfc295','#e6cb9f','#cfb28a'][(j+i+3)%3])
+        daub(x-side*.48,z,.13,.44,'#f5deae')
+        for(let chip=0;chip<6;chip++)daub(x+rand()*.63-.4,z+rand()*.84-.42,.07,.1,chip%3?'#8351394f':'#ffebbc82')
+      }
+    }
+  }
+  daub(0,0,6.3,5,'#93bb54')
+  daub(0,0,5.4,4.45,'#b4d467')
+  for(let i=0;i<130;i++){
+    const a=rand()*2*PI,r=sqrt(rand())
+    daub(cos(a)*5.7*r,sin(a)*4.5*r,.16+rand()*.38,.14,i%2?'#fff59242':'#68983539')
+  }
+  g.restore()
   // Contact shadows stay visible on machines without shadow maps.
   for (const f of features) {
     wash(f.x+.32,f.z+.1,f.kind===5?f.r*1.7:f.h*.55,'#233e3c67')
@@ -266,13 +436,16 @@ function water(scene:T.Scene) {
         float swell=.12*sin(p.x*.64+t)*sin(p.y*1.2-t);
         float broad=(1.-length((p-vec2(62.,5.))/vec2(51.9,35.5)))*39.;
         float bay=(1.-length((p-vec2(33.7,20.5))/vec2(22.8,18.7)))*21.;
-        float stream=p.x>55.?4.9-abs(p.y+30.-1.7*sin(.11*(p.x-105.))):-20.;
+        float stream=4.9-length(vec2(p.y+30.-1.7*sin(.11*(p.x-105.)),p.x-clamp(p.x,60.,135.)));
         float d=max(.0,max(broad,max(bay,stream))+swell+.046*ripples);
         vec3 c=mix(vec3(.29,.78,.66),vec3(.048,.49,.64),smoothstep(.0,4.6,d));
         c=mix(c,vec3(.065,.285,.55),smoothstep(4.,19.,d));
         c+=.019*ripples+vec3(.024,.04,.032)*sin(.28*p.x+.42*p.y+t);
         float edge=1.-smoothstep(.10,.19,d);
         float foam=(1.-smoothstep(.025,.071,abs(fract(d*.87-.27*clock)-.6)))*(1.-smoothstep(.2,1.9,d));
+        float beach=1.-smoothstep(3.2,6.,min(distance(p,vec2(12.,24.)),distance(p,vec2(112.5,11.))));
+        c=mix(c,vec3(.32,.91,.76),beach*.68);
+        foam+=beach*(1.-smoothstep(.04,.15,abs(fract(d*.62+.16*clock)-.6)))*.9;
         float sun=smoothstep(2.34,2.67,ripples);
         c=mix(c,vec3(.89,1.,.96),.72*edge+.42*foam+.88*sun);
         gl_FragColor=vec4(c,1.);
@@ -282,7 +455,6 @@ function water(scene:T.Scene) {
       }`
   })
   const lake=new T.Mesh(geo,mat)
-  lake.userData.blocked=true
   scene.add(lake);pickSurfaces.push(lake)
   return (t:number)=>clock.value=t
 }
@@ -312,6 +484,31 @@ class Shape {
     this.parts.length=0
     return g
   }
+}
+function mountain(scene:T.Scene) {
+  const s=new Shape(),rand=dice(710)
+  for(const side of [-1,1]){
+    // Broken ledges on each non-climbable face and a mossy lip at the top.
+    for(let row=0;row<3;row++){
+      for(let j=-8;j<=8;j++){
+        const x=summit.x+j*1.88+.46*rand(),z=summit.z+side*(5.43+row*1.79+rand()*.98)
+        if(ridge(x,z)>.89)continue
+        const y=landscape(x,z)-.41,r=1.09+.87*rand(),h=1.06+.74*rand()
+        s.add(pebble,[0xb5a385,0xc1ae91,0x97816b,0xcfb89e][floor(rand()*4)],x,y,z,r,h,1.18,.1,.37*rand())
+        if(row===0||rand()<.29)s.add(leaf,rand()<.5?0x96b849:0x82a043,x,y+h*.74,z,r*.78,.26,.83)
+      }
+    }
+    // Paired pennants frame the summit from either side of the pass.
+    const x=summit.x+5.9*side,z=summit.z-4.56,y=landscape(x,z)
+    s.add(timber,0x85452e,x,y+.98,z,.07,2.41,.07)
+    s.add(leaf,0xffcc5d,x,y+2.2,z,.14,.14,.14)
+    s.add(pine,0xd44932,x+side*.64,y+1.74,z,.44,1.29,.14,0,0,-side*PI/2)
+    s.add(cube,0xffcf66,x+side*.2,y+1.74,z,.11,.73,.29)
+  }
+  const rocks=new T.Mesh(s.finish(),wood)
+  rocks.castShadow=rocks.receiveShadow=true
+  rocks.userData.blocked=true
+  scene.add(rocks);pickSurfaces.push(rocks)
 }
 function crossings(scene:T.Scene) {
   const s=new Shape()
@@ -423,10 +620,13 @@ function woodland(scene:T.Scene) {
   return (x:number,z:number,camera:T.Camera,dt:number) => {
     const y=heightAt(x,z)
     const slope=(camera.position.y-y-1.8)/max(1,camera.position.z-z)
+    // The summit panorama sees a wider swath of woodland. Keep the extra
+    // trees within the fog line so white silhouettes never cut into the sky.
+    const panorama=camera.position.z-z>38
     for(const tree of trees) {
       const {mesh,h}=tree, p=mesh.position
       const dz=p.z-z
-      mesh.visible=dz<24 && dz>-70 && abs(p.x-x)<65
+      mesh.visible=panorama ? dz<66 && dz>-90 && abs(p.x-camera.position.x)<126 : dz<24 && dz>-70 && abs(p.x-x)<65
       if(!mesh.visible) continue
       const blocking=dz>0 && dz<17 && abs(p.x-x)<h*.355+1.3 && p.y+h-y>dz*slope-.25
       if (!blocking && tree.fade===1) continue
@@ -540,6 +740,8 @@ function detailing(scene:T.Scene) {
     const x=local?rand()*38-19:-116+rand()*252
     const z=local?rand()*34+10:-99+rand()*170
     if (sq(x+94)+sq(z-20)<45 || (abs(x-105)<4 && abs(z+30)<10) ||
+        isMountain(x,z) && !onSummit(x,z) ||
+        beaches.some(b=>sq(b.land.x-x)+sq(b.land.z-z)<35) ||
         (x>99 && x<114 && abs(z-20)<5)) continue
     const d=shore(x,z)
     if (d<1.5) {
@@ -553,7 +755,7 @@ function detailing(scene:T.Scene) {
     if(road<1.33) continue
     const forest=z<-34 || z<-12 && x<0
     const stripe=sin(x*.76+z*.26)+sin(z*.58-x*.18)
-    if (rand()<.13 && road>2.25 && !local) {
+    if (rand()<.13 && road>2.25 && !local && !onSummit(x,z)) {
       place(rand()>.27?4:5,x,z,.52+rand()*.71)
     } else {
       const flower=rand()<(stripe>.68?.36:.046)
@@ -595,6 +797,7 @@ function detailing(scene:T.Scene) {
 export function createWorld(scene:T.Scene) {
   pickSurfaces.length=0
   terrain(scene)
+  mountain(scene)
   const tickWater=water(scene)
   crossings(scene)
   const tickTrees=woodland(scene)

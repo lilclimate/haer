@@ -16,6 +16,9 @@ export class Sound {
   private master!:GainNode
   private music!:GainNode
   private effects!:GainNode
+  private rotor!:GainNode
+  private blades!:OscillatorNode
+  private motor!:OscillatorNode
   private beds:GainNode[]=[]
   private beat=0;private next=0;private chirp=5;private lastLocal=-1;private localNext=0
   unlock(){
@@ -38,6 +41,17 @@ export class Sound {
         g.gain.value=0;source.connect(filter).connect(g).connect(this.effects);source.start()
         this.beds.push(g)
       }
+      // Pulse a soft, filtered rush of air with the blades. Both the pulse
+      // rate and the motor pitch follow the take-off/landing animation.
+      this.rotor=c.createGain();this.rotor.gain.value=0;this.rotor.connect(this.effects)
+      const air=c.createBufferSource(),low=c.createBiquadFilter(),pulse=c.createGain(),depth=c.createGain()
+      air.buffer=this.buffer;air.loop=true;low.frequency.value=650
+      pulse.gain.value=.5;depth.gain.value=.36
+      this.blades=c.createOscillator();this.blades.connect(depth).connect(pulse.gain)
+      air.connect(low).connect(pulse).connect(this.rotor)
+      const hum=c.createGain();hum.gain.value=.11
+      this.motor=c.createOscillator();this.motor.connect(hum).connect(this.rotor)
+      this.motor.start();this.blades.start();air.start()
     }catch{this.ctx=undefined}
   }
   mute(){
@@ -68,6 +82,21 @@ export class Sound {
         this.tone(115,.28,.29,0,45);this.air(560,.2,.37)
         this.tone(410,.1,.067,.048,275,'triangle');break
       case 'steam':this.air(2900,.52,.128,.06);break
+      case 'claws':case 'rotor':
+        this.air(850,.55,.21)
+        for(let i=0;i<3;i++)this.tone(510+i*157,.15,.065,i*.115,355,'triangle')
+        break
+      case 'grip':
+        this.tone(186,.16,.16,0,78);this.tone(695,.12,.05,.035,423,'triangle')
+        this.air(1550,.16,.25);this.air(950,.25,.16,.074);this.air(2100,.09,.13,.14)
+        break
+      case 'inflate':
+        this.air(1350,.85,.35);this.tone(125,.72,.089,0,312)
+        break
+      case 'splash':case 'paddle':
+        this.air(510,cue==='splash'?.82:.37,.34)
+        this.air(1960,.3,.13,.055);this.tone(287,.17,.043,.08,609)
+        break
       case 'open':
         for(let i=0;i<9;i++){this.tone(275+i*8,.115,.048,i*.1,182,'triangle');this.air(1400,.08,.077,i*.1)}
         this.air(550,.95,.18);break
@@ -93,6 +122,10 @@ export class Sound {
     this.effects.gain.setTargetAtTime(g.album?0:1,t,.055)
     this.music.gain.setTargetAtTime(g.active>=0?.36:g.album?.55:1,t,.42)
     if(g.album)return
+    const spin=g.rotorSpeed
+    this.blades.frequency.setTargetAtTime(2+12*spin,t,.045)
+    this.motor.frequency.setTargetAtTime(47+57*spin,t,.045)
+    this.rotor.gain.setTargetAtTime(spin*(g.mode==='walking'?.29:.21),t,.075)
     const [meadow,lake,forest]=regions(g.x,g.z)
     const vols=[meadow*(.078+.025*Math.sin(s)),lake*(.082+.043*Math.sin(1.8*s)),forest*(.034+.016*Math.cos(s)),.04]
     this.beds.forEach((b,i)=>b.gain.setTargetAtTime(vols[i],t,.25))

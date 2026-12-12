@@ -1,12 +1,13 @@
 import type {Point} from './places'
-import {canStand} from './world'
+import {canTravel,onSummit,type Travel} from './world'
 
 // The graph only proposes routes. Validate every continuous segment against the
 // same footprint used for keyboard movement, including short diagonals.
-export function clear(a:Point,b:Point){
+export function clear(a:Point,b:Point,travel:Travel='walk'){
+  if(travel==='fly')return canTravel(travel,b.x,b.z)
   const dx=b.x-a.x,dz=b.z-a.z
   const n=Math.max(1,Math.ceil(Math.hypot(dx,dz)/.01))
-  for(let i=1;i<=n;i++) if(!canStand(a.x+dx*i/n,a.z+dz*i/n))return false
+  for(let i=1;i<=n;i++) if(!canTravel(travel,a.x+dx*i/n,a.z+dz*i/n))return false
   return true
 }
 type Node=Point & {prev:Node|null,cost:number,score:number}
@@ -38,15 +39,18 @@ class Heap {
   }
 }
 const key=(p:Point)=>p.z*2048+p.x
-export function route(from:Point,to:Point):Point[]{
-  if(!canStand(to.x,to.z))return []
-  if(clear(from,to))return [to]
+export function route(from:Point,to:Point,travel:Travel='walk'):Point[]{
+  if(!canTravel(travel,to.x,to.z))return []
+  // The platform is a separate walkable island. Only a mode change connects
+  // it to the valley, so searching the whole map on foot cannot help.
+  if(travel==='walk' && onSummit(from.x,from.z)!==onSummit(to.x,to.z))return []
+  if(clear(from,to,travel))return [to]
   const heap=new Heap(),best=new Map<number,number>()
   const dist=(x:number,z:number)=>Math.hypot(to.x-x,to.z-z)
   function offer(x:number,z:number,prev:Node|null,step:number){
     const cost=(prev?.cost??0)+step
     const id=key({x,z})
-    if((best.get(id)??Infinity)<=cost||!canStand(x,z)||!clear(prev??from,{x,z}))return
+    if((best.get(id)??Infinity)<=cost||!canTravel(travel,x,z)||!clear(prev??from,{x,z},travel))return
     best.set(id,cost)
     heap.push({x,z,prev,cost,score:cost+dist(x,z)*1.035})
   }
@@ -56,12 +60,12 @@ export function route(from:Point,to:Point):Point[]{
   while(heap.data.length&&best.size<170000){
     const p=heap.pop()
     if(p.cost>best.get(key(p))!)continue
-    if(dist(p.x,p.z)<1.15&&clear(p,to)){
+    if(dist(p.x,p.z)<1.15&&clear(p,to,travel)){
       const raw:Point[]=[to],path:Point[]=[]
       for(let q:Node|null=p;q;q=q.prev)raw.push({x:q.x,z:q.z})
       let base=from
       for(let j=raw.length-1;j>=0;j--){
-        if(j===0||!clear(base,raw[j-1])){base=raw[j];path.push(base)}
+        if(j===0||!clear(base,raw[j-1],travel)){base=raw[j];path.push(base)}
       }
       return path
     }

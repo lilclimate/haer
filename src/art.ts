@@ -14,7 +14,33 @@ const pine=`<path d="M-3 0V-22H3V0" fill="#794230"/><path d="M0-72L-15-40H-9L-22
 const sprig=`<path d="M9 55Q29 33 55 12M19 45Q7 17 24 12Q33 22 19 45M24 42Q44 20 55 35Q50 49 24 42M36 25Q36 6 53 6Q58 22 36 25" stroke="#396447" fill="#76a856" stroke-width="3"/>`
 export const motifs=[mill,butterfly,fish,bird,flower,light]
 export const icon=(n:number)=>svg(motifs[n])
-export const areasArt=[mill,fish,pine].map((motif,i)=>svg(`<defs><clipPath id="area${i}"><circle cx="32" cy="32" r="31"/></clipPath></defs><g clip-path="url(#area${i})"><path fill="${['#89d4e0','#74cde9','#4a9d98'][i]}" d="M0 0H64V64H0Z"/><circle cx="45" cy="18" r="11" fill="#ffe9a3"/><path d="M-8 36Q16 21 64 37V67H-8" fill="#91ba58"/><path d="M-2 55Q40 27 73 33L65 70H0" fill="${['#508939','#1788b1','#195c54'][i]}"/>${i===2?`<g color="#234f4c">${group(24,53,.66,pine)}${group(44,53,.44,pine)}</g>`:group(i===1?5:12,i===1?14:8,.75,motif)}</g>`))
+const badge=(body:string)=>svg(`<g stroke="#674025" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">${body}</g>`)
+export const travelIcons={
+  walk:badge(`<path d="M12 6H38V22Q38 27 48 31Q59 33 58 46L55 51H12Q7 50 8 42L14 26Z" fill="#cd6b36"/>
+    <path d="M9 43H58V48Q58 55 51 55H11Q6 55 9 43" fill="#764431"/>
+    <path d="M13 6H40V14H13Z" fill="#f6c05a"/>
+    <path d="M30 21L38 19M32 28L41 25M38 34L46 30" stroke="#ffedb3" stroke-width="4"/>
+    <path d="M12 33Q20 32 22 42H9" fill="#f8b638"/>`),
+  climb:badge(`<path d="M5 51L22 22L41 51Z" fill="#bc875e"/>
+    <path d="M13 51L36 9L60 51Z" fill="#d79d56"/>
+    <path d="M36 10L34 32L27 51H14Z" fill="#ffd588" stroke="none"/>
+    <path d="M24 31L36 9L49 32L40 28L35 33L30 27Z" fill="#fff9d4"/>
+    <path d="M5 51H60" stroke="#654728" stroke-width="5"/>
+    <path d="M46 41L49 46M36 39L34 44" stroke="#ae683e"/>`),
+  swim:badge(`<path d="M6 33Q12 25 22 27Q41 25 46 9Q51 30 60 33V50H6Z" fill="#9ee1de"/>
+    <path d="M5 45C18 39 11 15 32 14Q43 13 45 26Q32 22 35 35Q40 43 59 39L59 51H5Z" fill="#55b8d6"/>
+    <path d="M5 51Q12 45 19 51T33 51T47 51T59 51" fill="none" stroke="#f9fce3" stroke-width="5"/>
+    <path d="M9 46Q16 41 22 46T35 46T48 46T59 46M6 54Q13 49 19 54T32 54T45 54T58 54" fill="none" stroke="#286885"/>
+    <circle cx="52" cy="16" r="4" fill="#fffcd9"/>`),
+  fly:badge(`<g transform="rotate(19 32 32)">
+    ${range(3,i=>`<g transform="rotate(${120*i} 32 32)">
+      <path d="M29 32Q20 4 33 3Q45 4 35 32Z" fill="#d78336"/>
+      <path d="M29 12H36" stroke="#ffe082" stroke-width="5"/>
+    </g>`)}
+    <circle cx="32" cy="32" r="9" fill="#ffcc57"/>
+    <circle cx="32" cy="32" r="2" fill="#a45831"/>
+    </g>`)
+}
 export const icons={
   leaf:svg(sprig),
   album:svg(`<g transform="rotate(-10 32 32)" stroke-linejoin="round" stroke-width="2.4" stroke="#693822"><rect x="8" y="11" width="46" height="48" rx="6" fill="#945032"/><rect x="10" y="9" width="43" height="46" rx="5" fill="#fff1cc"/><path d="M15 6H54V50H15Q8 50 8 56V13Q8 6 15 6" fill="#be5b32"/><path d="M17 6V50"/><rect x="22" y="13" width="27" height="28" rx="1" fill="#fff5cd" stroke="#f1ae54"/><path d="M24 15H47V35H24" fill="#78ced1" stroke="none"/><path d="M24 30L32 22L39 29L44 26L47 30V35H24" stroke="none" fill="#508f68"/><circle cx="40" cy="20" r="3" fill="#ffe26e" stroke="none"/><path d="M38 51V62L43 58L47 62V51" stroke="#855120" fill="#ebb131"/></g>`),

@@ -36,8 +36,9 @@ export function horizon(scene:T.Scene){
   const map=new T.CanvasTexture(tile);map.colorSpace=T.SRGBColorSpace
   const plane=new T.Mesh(new T.PlaneGeometry(210,35),new T.MeshBasicMaterial({map,fog:false}))
   scene.add(plane)
-  return (x:number,z:number,shade:number)=>{
-    plane.position.set(x*.914,17.6,z-53)
+  return (x:number,z:number,shade:number,vista:number)=>{
+    plane.position.set(x*.914,17.6+16*vista,z-53-42*vista)
+    plane.scale.setScalar(1+vista)
     plane.material.color.setRGB(1-shade*.9,1-shade*.71,1-shade*.74)
   }
 }

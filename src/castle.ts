@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {heightAt} from './world'
+import type {Journey} from './game'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 
@@ -282,6 +283,181 @@ function connect(part:T.Mesh, from:T.Vector3, to:T.Vector3) {
   part.quaternion.setFromUnitVectors(up,axis.normalize())
 }
 
+// The two blades hinge down along the tiles. Only extend the outer sections
+// after the brass shaft has cleared the turret and its flagpole.
+function makeRotor(body:T.Group){
+  const a=new Assembly()
+  const z=.24
+  a.drum(blue,0,1.96,z,.204,.27,.156)
+  a.drum(brass,0,2.067,z,.19,.067)
+  for(const s of [-1,1]) a.pipe(copper,.039,vec(.28*s,1.694,z),vec(.239*s,1.978,z),vec(.114*s,2.039,z))
+  a.build(body)
+  a.drum(iron,0,.5,0,.092,1,.066)
+  for(const y of [.08,.44,.8,.93]) a.drum(brass,0,y,0,.112,.052)
+  const shaft=a.build(body,0,2.05,z)
+  a.drum(copper,0,0,0,.156,.19)
+  a.drum(brass,0,.083,0,.186,.058)
+  a.bead(brass,0,.117,0,.114)
+  a.drum(blue,0,-.073,0,.17,.053)
+  for(const s of [-1,1]) a.drum(brass,s*.16,0,0,.086,.243,.086,'z',8)
+  const hub=a.build(body,0,2.21,z)
+  const blades=[-1,1].map(s=>{
+    const blade=new T.Shape()
+    blade.moveTo(0,-.07)
+    blade.bezierCurveTo(.72,-.12,1.91,-.374,3.22,-.21)
+    blade.quadraticCurveTo(3.76,0,3.22,.21)
+    blade.bezierCurveTo(2.09,.315,1.09,.185,0,.07)
+    a.put(new T.ExtrudeGeometry(blade,{depth:.045,bevelThickness:.013,bevelSize:.014,bevelSegments:1}),brass,0,.021,0,pi/2)
+    a.box(blue,.43,0,0,.86,.085,.163,.03)
+    a.box(oak,1.81,0,0,1.99,.078,.341,.032)
+    a.box(cream,1.91,0,0,1.66,.082,.048,.012)
+    for(const x of [.72,.92]) a.box(brass,x,0,0,.089,.106,.332,.02)
+    a.box(ivory,2.955,0,0,.326,.084,.421,.02)
+    a.box(red,3.096,0,0,.204,.092,.422,.025)
+    const wing=a.build(hub,s*.16,0,0)
+    wing.rotation.order='YZX'
+    wing.rotation.y=s<0?pi:0
+    return wing
+  })
+  // Partial rim sweeps keep the rotation legible even at low frame rates.
+  const streaks=new T.Group()
+  hub.add(streaks)
+  const blur=new T.MeshBasicMaterial({color:ivory,transparent:true,depthWrite:false,side:T.DoubleSide})
+  for(const side of [0,pi])for(const r of [3.21,3.58]){
+    const arc=new T.Mesh(new T.RingGeometry(r-.042,r,24,1,side-1.7,1.69),blur)
+    arc.rotation.x=-pi/2
+    streaks.add(arc)
+  }
+  let rotation=0,stop:number|undefined
+  return (dt:number,roof:number,g:Journey)=>{
+    const c=g.change, landing=c?.from==='fly'
+    const position=landing?1-c.progress:c?.to==='fly'?c.progress:g.travel==='fly'?1:0
+    const mast=ease(position,0,.19)
+    const spread=ease(position,.145,.33)
+    // Extend the telescoping tips once the hub is clear of nearby roofs.
+    const span=.58+.42*ease(g.airborne,.25,.9)
+    shaft.scale.y=.16+mast*1.51
+    hub.position.y=shaft.position.y+shaft.scale.y
+    for(const blade of blades){
+      blade.scale.set(.211+(span-.211)*spread,1,.47+.53*spread)
+      blade.rotation.z=-roof*(1-spread)
+      blade.rotation.x=.219*spread
+    }
+    const speed=g.rotorSpeed
+    if(landing && position<=.34){
+      // Coast to the nearest forward half-turn so both hinges line up.
+      stop??=rotation
+      const end=Math.ceil((stop+1)/pi)*pi
+      const u=T.MathUtils.clamp((.34-position)/.125,0,1)
+      const coast=10*c.duration*.125
+      rotation=T.MathUtils.lerp(stop,end,1-speed)+coast*u*(1-u)**2
+    }else{
+      stop=undefined
+      rotation=position===0?0:(rotation+dt*speed*10)%tau
+    }
+    hub.rotation.y=rotation
+    streaks.visible=speed>0
+    streaks.scale.setScalar(span)
+    blur.opacity=.43*speed
+  }
+}
+
+function makeFloats(body:T.Group,s:number){
+  const a=new Assembly()
+  a.drum(ivory,0,0,0,.367,2.634,.367,'z')
+  for(const end of [-1,1]){
+    const cap=new T.SphereGeometry(.368,16,10)
+    a.put(cap.scale(1,1,1.29),teal,0,0,1.311*end)
+    a.drum(red,0,0,1.177*end,.375,.141,.375,'z')
+    for(const z of [.82,1.302]) a.drum(brass,0,0,z*end,.389,.093,.389,'z')
+    a.box(blue,-s*.158,.309,end*.82,.41,.163,.236,.055)
+    a.box(copper,-s*.377,.409,end*.82,.547,.093,.136,.025,-.41*s)
+    a.bead(brass,s*.018,.391,end*.82,.086)
+  }
+  a.drum(iron,s*.345,0,.24,.103,.598,.103,'x')
+  const float=a.build(body)
+  for(let i=0;i<6;i++){
+    const angle=i*pi/3
+    if(i<3) a.put(new T.BoxGeometry(.061,.72,.041),brass,0,0,0,angle)
+    a.put(new T.BoxGeometry(.31,.069,.185),i%2?oak:red,0,.349*Math.cos(angle),.349*Math.sin(angle),angle)
+  }
+  for(const x of [-.098,.098]) a.put(new T.TorusGeometry(.265,.024,6,24),copper,x,0,0,0,pi/2)
+  a.drum(blue,0,0,0,.143,.274,.143,'x')
+  a.drum(brass,0,0,0,.085,.363,.085,'x',8)
+  const wheel=a.build(float,s*.544,.039,.24)
+  return (deploy:number,distance:number)=>{
+    float.visible=deploy>0
+    float.scale.setScalar(deploy)
+    float.position.set(s*(.97+.598*deploy),-.21-.526*deploy,0)
+    wheel.rotation.x=-distance*pi/1.1
+  }
+}
+
+// Foam stays on the water in world space, including around turns. Each
+// paddle stroke leaves a pair of curved wavelets and a short spray.
+function makeWake(scene:T.Scene){
+  const wave=new T.RingGeometry(.88,1,20,1,.31,2.52).rotateX(pi/2)
+  const foam=new T.MeshBasicMaterial({color:0xe1ffff,transparent:true,opacity:.81,side:T.DoubleSide,depthWrite:false})
+  const ripples=new T.InstancedMesh(wave,foam,20)
+  const drops=new T.InstancedMesh(new T.IcosahedronGeometry(1),foam,60)
+  const swell=new T.RingGeometry(.984,1,64).rotateX(-pi/2)
+  const rings=[0,.5].map(()=>new T.Mesh(swell,foam.clone()))
+  scene.add(ripples,drops,...rings)
+  ripples.frustumCulled=drops.frustumCulled=false
+  const marks=Array.from({length:10},()=>({x:0,z:0,yaw:0,at:-10}))
+  const matrix=new T.Matrix4(),rotation=new T.Quaternion(),scale=vec(),point=vec()
+  let last=0
+  return (g:Journey,moving:boolean)=>{
+    // The floats still displace a little water while the castle is at rest.
+    rings.forEach((ring,i)=>{
+      ring.visible=g.travel==='swim'&&!moving&&!g.change
+      if(!ring.visible)return
+      const u=(g.time/3+i*.5)%1
+      ring.position.set(g.x,.025,g.z)
+      ring.scale.setScalar(1.6+2.6*u)
+      ring.material.opacity=.36*Math.sin(pi*u)
+    })
+    const beat=Math.floor(g.distance/.55)
+    if(moving&&beat!==last){
+      Object.assign(marks[beat%marks.length],g.pos,{yaw:g.yaw,at:g.time})
+    }
+    last=beat
+    let nr=0,nd=0
+    marks.forEach(({x,z,yaw,at},i)=>{
+      const t=g.time-at
+      if(t>=1.9)return
+      for(const s of [-1,1]){
+        const fade=1-ease(t,.26,1.9)
+        const place=(dx:number,y:number,dz:number)=>{
+          point.set(x+dx*Math.cos(yaw)+dz*Math.sin(yaw),y,z+dz*Math.cos(yaw)-dx*Math.sin(yaw))
+        }
+        const swell=.12*Math.sin(i*3.81+t*3+s)
+        place(s*(1.56+t*.63+swell),.043,1.29+t*.37)
+        rotation.setFromAxisAngle(up,yaw+s*(.91+swell))
+        scale.set((.32+t*.49+swell)*fade,1,(.52+t*.44)*fade)
+        ripples.setMatrixAt(nr++,matrix.compose(point,rotation,scale))
+        if(i%2||t>.48) continue
+        for(let n=0;n<6;n++){
+          const h=t*(2.82+n*.34-9.62*t)
+          if(h<0) continue
+          place(s*(2.1+t*(1+.65*Math.cos(n))),h,.43+t*(1.5+.29*n))
+          scale.setScalar(.094*(1-t/.48))
+          drops.setMatrixAt(nd++,matrix.compose(point,rotation,scale))
+        }
+      }
+    })
+    ripples.count=nr;drops.count=nd
+    ripples.instanceMatrix.needsUpdate=drops.instanceMatrix.needsUpdate=true
+  }
+}
+
+// Sample the terrain relative to the castle's heading. One set of samples
+// levels the cabin, while each boot can grip a different point on the slope.
+function localHeight(root:T.Group,x:number,z:number){
+  const cos=Math.cos(root.rotation.y),sin=Math.sin(root.rotation.y)
+  return heightAt(root.position.x+x*cos+z*sin,root.position.z+z*cos-x*sin)-root.position.y
+}
+
 function makeLeg(root:T.Group, body:T.Group, s:number) {
   const boot = new Assembly()
   boot.box(iron,0,.066,-.045,.507,.128,.778,.055)
@@ -291,6 +467,20 @@ function makeLeg(root:T.Group, body:T.Group, s:number) {
   boot.drum(iron,0,.201,0,.134,.486,.134,'x')
   boot.drum(brass,0,.201,0,.082,.517,.082,'x',8)
   const foot=boot.build(root)
+  const talons=[-1,1].map(end=>{
+    const claw=new Assembly()
+    claw.drum(blue,0,0,0,.108,.648,.108,'x')
+    claw.drum(brass,0,0,0,.079,.731,.079,'x',8)
+    for(const x of [-.235,.235]){
+      claw.box(copper,x,.035,.207,.142,.132,.485,.031)
+      claw.drum(brass,x,-.034,.411,.036,.26,.145,'y',6)
+      claw.box(iron,x,.105,.178,.079,.047,.329,.022)
+    }
+    const part=claw.build(foot,0,.128,end*.321-.045)
+    part.rotation.order='YXZ'
+    part.rotation.y=end<0?pi:0
+    return part
+  })
   const joint=new Assembly()
   joint.drum(blue,0,0,0,.177,.343,.177,'x')
   joint.drum(copper,0,0,0,.143,.39,.143,'x')
@@ -315,19 +505,24 @@ function makeLeg(root:T.Group, body:T.Group, s:number) {
   const hip=vec(), heel=vec(), bend=vec(), segment=vec()
   // The stance foot moves opposite to the hull at exactly the world speed.
   // The other foot clears the ground, swings forwards, then settles heel first.
-  return (cycle:number,walk:number,fold:number)=>{
+  return (cycle:number,walk:number,fold:number,grip:number,stow:number)=>{
     const p=(cycle+(s>0?.5:0))%1
     const swing=p<.5 ? 0 : Math.sin((p-.5)*tau)
-    const z=walk*(p<.5 ? (p-.25)*2.2 : .55-1.1*ease(p,.5,1))
-    const x=s*(.704+.195*fold+.064*walk*swing)
-    const cos=Math.cos(root.rotation.y), sin=Math.sin(root.rotation.y)
-    const ground=heightAt(root.position.x+x*cos+z*sin,root.position.z+z*cos-x*sin)
-    const offset=T.MathUtils.clamp(ground-root.position.y,-.138,.148)
-    foot.position.set(x,offset+walk*swing*.328,z)
-    foot.rotation.x=-swing*walk*Math.cos(p*tau)*.341
+    const z=walk*(p<.5 ? (p-.25)*2.2 : .55-1.1*ease(p,.5,1))+.31*s*grip*(1-walk)
+    const x=s*(.704+.195*fold+.064*walk*swing+.095*grip)
+    const offset=T.MathUtils.clamp(localHeight(root,x,z),-.138-grip,.148+grip)*(1-stow)
+    const lift=(body.position.y-.599)*stow
+    foot.position.set(x,offset+lift+walk*swing*(.328+.064*grip),z)
+    const pitch=grip?Math.atan2(localHeight(root,x,z-.27)-localHeight(root,x,z+.27),.54)*grip:0
+    const roll=grip?Math.atan2(localHeight(root,x+.27,z)-localHeight(root,x-.27,z),.54)*grip:0
+    foot.rotation.set(pitch-swing*walk*Math.cos(p*tau)*.341,0,roll)
+    for(const part of talons){
+      part.visible=grip>0
+      part.scale.set(grip,grip,grip)
+      part.rotation.x=-(1-grip)*pi/2-.47*swing*walk
+    }
     hip.set(s*.702,-.287,-.061).applyMatrix4(body.matrix)
-    heel.copy(foot.position)
-    heel.y+=.201
+    heel.set(0,.201,0).applyQuaternion(foot.quaternion).add(foot.position)
     segment.subVectors(hip,heel)
     const flex=Math.sqrt(Math.max(.01,.841*.841-segment.lengthSq()/4))
     segment.normalize()
@@ -336,7 +531,7 @@ function makeLeg(root:T.Group, body:T.Group, s:number) {
     knee.position.lerpVectors(hip,heel,.5).addScaledVector(bend,flex)
     // Tuck the knee horizontally into the underside recess during the final descent.
     const tuck=ease(fold,.66,.98)
-    knee.position.y=T.MathUtils.lerp(knee.position.y,.231+offset*.5,tuck)
+    knee.position.y=T.MathUtils.lerp(knee.position.y,.231+offset*.5+lift,tuck)
     knee.position.x=T.MathUtils.lerp(knee.position.x,s*1.037,tuck)
     knee.position.z=T.MathUtils.lerp(knee.position.z,.746,tuck)
     connect(upper,knee.position,hip)
@@ -389,6 +584,28 @@ function makeSteam(scene:T.Scene,body:T.Group) {
   }
 }
 
+// When crossing the shore the floats deploy first and retract last. On a
+// flight over water the legs stay tucked throughout takeoff and landing.
+function equipment(g:Journey){
+  const from=g.change?.from??g.travel,to=g.change?.to??g.travel
+  const p=g.change?.progress??1
+  const flight=from==='fly'||to==='fly'
+  function deploy(before:boolean,after:boolean,start:number,end:number,off=start,done=end){
+    if(before===after)return before?1:0
+    return after?ease(p,start,end):1-ease(p,off,done)
+  }
+  const wasSwimming=from==='swim',willSwim=to==='swim'
+  const afloat=flight
+    ? deploy(wasSwimming,willSwim,.28,.59,.43,.71)
+    : deploy(wasSwimming,willSwim,.03,.29,.71,.97)
+  const tucked=flight
+    ? deploy(wasSwimming||from==='fly',willSwim||to==='fly',.43,.75,.26,.61)
+    : deploy(wasSwimming,willSwim,.34,.66,.29,.66)
+  const fold=Math.max(tucked,ease(g.openness,.025,.587))
+  const grip=deploy(from==='climb',to==='climb',.08,.87)*(1-fold)
+  return {afloat,tucked,fold,grip}
+}
+
 export function createCastle(scene:T.Scene){
   const root = new T.Group()
   const body = new T.Group()
@@ -400,19 +617,29 @@ export function createCastle(scene:T.Scene){
   const legs=[makeLeg(root,body,-1),makeLeg(root,body,1)]
   const wings=[makeWing(body,-1),makeWing(body,1)]
   const steam=makeSteam(scene,starboard)
+  const rotor=makeRotor(body)
+  const floats=[makeFloats(body,-1),makeFloats(body,1)]
+  const wake=makeWake(scene)
   let gait=0, idleSpin=0
-  function update(time:number,dt:number,distance:number,moving:boolean,openness:number) {
-    const fold=ease(openness,.025,.587)
+  function update(g:Journey,dt:number) {
+    const {time,distance,openness}=g,moving=g.mode==='walking'
+    const {afloat,tucked,fold,grip}=equipment(g)
     const slide=ease(openness,.401,.987)
     const cycle=(distance/2.2)%1, phase=tau*cycle
-    gait=T.MathUtils.damp(gait,moving?1:0,moving?13:19,dt)
+    const walking=moving&&(g.travel==='walk'||g.travel==='climb')
+    gait=T.MathUtils.damp(gait,walking?1:0,walking?13:19,dt)
     const walk=gait*(1-ease(openness,0,.138))
     const sway=Math.sin(phase)*walk
     const bounce=(.5-.5*Math.cos(phase*2))*walk
-    body.position.set(.081*sway,1.848-1.249*fold+.084*bounce,0)
-    body.rotation.set(.012*walk*Math.sin(phase*2),.043*walk*Math.cos(phase),-.043*sway)
+    const pitch=grip?Math.atan(localHeight(root,0,-.5)-localHeight(root,0,.5))*grip*.32:0
+    const roll=grip?Math.atan(localHeight(root,.5,0)-localHeight(root,-.5,0))*grip*.32:0
+    const bob=afloat*.043*Math.sin(time*2.27)+g.airborne*.076*Math.sin(time*2.79)
+    body.position.set(.081*sway,1.848-1.249*fold+.23*tucked-.413*grip+.084*bounce+bob,0)
+    body.rotation.set(pitch+.012*walk*Math.sin(phase*2),.043*walk*Math.cos(phase),roll-.043*sway+.012*afloat*Math.sin(time*1.62))
     body.updateMatrix()
-    for(const leg of legs) leg(cycle,walk,fold)
+    for(const leg of legs) leg(cycle,walk,fold,grip,tucked)
+    for(const side of floats) side(afloat,distance)
+    wake(g,moving&&g.travel==='swim')
     idleSpin+=dt*(.141+fold*.283)
     const spin=idleSpin+distance*1.814+openness*tau
     gears[0].rotation.z=spin
@@ -425,6 +652,7 @@ export function createCastle(scene:T.Scene){
     const angle=.779-.438*ease(openness,.541,.956)
     roof[0].rotation.z=angle
     roof[1].rotation.z=-angle
+    rotor(dt,angle,g)
     flag.rotation.y=.28*Math.sin(time*3.6)+.104*Math.sin(time*6.43)+walk*.539
     flag.rotation.z=.074*Math.cos(time*4.324)
     steam(time,dt,distance,moving)

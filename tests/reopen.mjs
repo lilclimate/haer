@@ -42,12 +42,29 @@ try{
     position=result.player
     console.log(channel,'first visit',result.mode,result.cards,position)
   })
-  await withBrowser(async(page,read)=>{
+  const checkShore=async read=>{
     const g=await read()
     assert.deepEqual(g.cards,[2])
+    assert.equal(g.travel,'walk')
     assert.equal(g.mode,'idle')
     assert.equal(g.target,null)
     for(const key of ['x','z','yaw'])assert.equal(g.player[key],position[key])
     console.log(channel,'reopened',g.mode,g.cards,g.player)
+  }
+  await withBrowser(async(page,read)=>{
+    await checkShore(read)
+    await page.keyboard.press('3')
+    await page.evaluate(()=>window.advanceTime(2100))
+    assert.equal((await read()).travel,'swim')
+    await page.keyboard.down('ArrowRight')
+    await page.evaluate(()=>window.advanceTime(9500))
+    await page.keyboard.up('ArrowRight')
+    await page.keyboard.press('4')
+    await page.evaluate(()=>window.advanceTime(2600))
+    const flying=await read()
+    assert.equal(flying.travel,'fly')
+    assert.equal(flying.landing,'swim')
+    console.log(channel,'closing above water',flying.player)
   })
+  await withBrowser(async(page,read)=>checkShore(read))
 }finally{await rm(dir,{recursive:true,force:true})}

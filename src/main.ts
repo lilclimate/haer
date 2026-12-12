@@ -1,7 +1,8 @@
-import {Journey,movement} from './game'
+import {Journey,movement,travelKeys} from './game'
 import {Sound} from './sound'
 import {createView} from './view'
 import {spots} from './places'
+import {beaches,climbBases,summit} from './world'
 import {createUI} from './ui'
 
 function launch(){
@@ -10,6 +11,12 @@ function launch(){
   g.cue=sound.play
   const view=createView(g,host)
   const ui=createUI(host,g,sound)
+  const landmarks=[
+    {...climbBases[0],name:'东山脚'},{...climbBases[1],name:'西山脚'},{...summit,name:'山顶'},
+    {...beaches[0].land,name:'月牙湖缓岸'},{...beaches[0].water,name:'月牙湖入水处'},
+    {...beaches[1].land,name:'码头缓岸'},{...beaches[1].water,name:'码头入水处'},
+    {x:62,z:5,name:'湖心'}
+  ]
   function sync(){
     sound.update(g)
     ui()
@@ -19,7 +26,7 @@ function launch(){
     const n=Math.max(1,Math.ceil(dt*60))
     for(let j=0;j<n;j++)g.tick(dt/n)
   }
-  const keys=new Set([...Object.keys(movement),'Space','KeyF','Escape'])
+  const keys=new Set([...Object.keys(movement),...Object.keys(travelKeys),'Space','KeyF','Escape'])
   window.addEventListener('pointerdown',()=>sound.unlock(),{capture:true})
   window.addEventListener('keydown',e=>{
     if(e.altKey||e.ctrlKey||e.metaKey)return
@@ -62,8 +69,11 @@ function launch(){
     },
     render_game_to_text(){
       return JSON.stringify({
-        coordinates:'World metres, origin (0,0), +x east/right, +z south/down. Screen pixels from top left.',
-        mode:g.mode,player:{...g.pos,yaw:g.yaw,distance:g.distance},openness:g.openness,
+        coordinates:'World metres, +x east/right, +z south/down, +y up, yaw 0 north, positive west. Screen pixels from top left.',
+        mode:g.mode,travel:g.travel,change:g.change,landing:g.landing,
+        player:{...g.pos,y:g.baseY,yaw:g.yaw,distance:g.distance},openness:g.openness,
+        landmarks:landmarks.map(p=>({...p,screen:view.project(p.x,p.z)})),
+        actions:!g.busy&&!g.album?{walk:g.reason('walk'),climb:g.reason('climb'),swim:g.reason('swim'),fly:g.reason('fly'),balcony:g.balconyReason}:null,
         target:g.destination??null,invalid:g.invalid,near:g.hint,locked:g.locked,active:g.active,elapsed:g.elapsed,
         album:g.album,detail:g.detail,cards:[...g.cards],saveFailed:g.failed,help:g.help,muted:sound.muted,
         note:g.messageUntil>g.time?g.message:'',spots:spots.map(s=>({...s,screen:view.project(s.x,s.z)})),
