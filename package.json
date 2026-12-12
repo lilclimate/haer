@@ -1,0 +1,20 @@
+{
+  "name": "haer-castle",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "check": "tsc --noEmit",
+    "test": "node tests/logic.mjs && node tests/game.mjs"
+  },
+  "dependencies": {
+    "three": "0.180.0"
+  },
+  "devDependencies": {
+    "@types/three": "0.180.0",
+    "esbuild": "0.25.11",
+    "playwright": "1.61.1",
+    "typescript": "5.9.3"
+  }
+}

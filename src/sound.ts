@@ -1,0 +1,126 @@
+import type {Cue, Journey} from './game'
+import {regions} from './places'
+
+// A continuous score. Phrases share one playhead across the three landscapes.
+const melody=[76,79,83,0,81,79,76,0,74,76,79,0,71,0,0,0,
+  72,76,79,83,86,83,79,0,81,79,74,76,0,0,0,0,
+  79,83,86,0,88,86,83,0,81,78,76,0,74,0,0,0,
+  76,79,81,83,81,76,74,0,71,74,79,0,0,0,0,0]
+const bass=[48,43,45,40,48,47,43,50]
+const hz=(note:number)=>440*2**((note-69)/12)
+
+export class Sound {
+  ctx?:AudioContext
+  muted=false
+  private buffer!:AudioBuffer
+  private master!:GainNode
+  private music!:GainNode
+  private effects!:GainNode
+  private beds:GainNode[]=[]
+  private beat=0;private next=0;private chirp=5;private lastLocal=-1;private localNext=0
+  unlock(){
+    if(this.muted||!window.AudioContext)return
+    if(this.ctx){if(this.ctx.state==='suspended')this.ctx.resume().catch(()=>{});return}
+    try{
+      const c=this.ctx=new AudioContext()
+      const master=this.master=c.createGain()
+      master.gain.value=.54
+      master.connect(c.destination)
+      this.music=c.createGain();this.music.connect(master)
+      this.effects=c.createGain();this.effects.connect(master)
+      this.buffer=c.createBuffer(1,c.sampleRate*3,c.sampleRate)
+      const a=this.buffer.getChannelData(0)
+      for(let i=0;i<a.length;i++)a[i]=Math.random()*2-1
+      for(const [i,freq] of [460,1600,3350,115].entries()){
+        const filter=c.createBiquadFilter(),g=c.createGain(),source=c.createBufferSource()
+        source.buffer=this.buffer;source.loop=true;source.playbackRate.value=.77+i*.23
+        filter.type='bandpass';filter.frequency.value=freq;filter.Q.value=i===3?6:.65
+        g.gain.value=0;source.connect(filter).connect(g).connect(this.effects);source.start()
+        this.beds.push(g)
+      }
+    }catch{this.ctx=undefined}
+  }
+  mute(){
+    this.muted=!this.muted
+    if(!this.muted)this.unlock()
+    this.master?.gain.setTargetAtTime(this.muted?0:.54,this.ctx!.currentTime,.05)
+  }
+  private tone(f:number,len:number,amp:number,delay=0,end=f,type:OscillatorType='sine',music=false){
+    const c=this.ctx!,t=c.currentTime+delay,o=c.createOscillator(),g=c.createGain()
+    o.type=type;o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(end,t+len*.78)
+    g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(amp,t+Math.min(.035,len*.14))
+    g.gain.exponentialRampToValueAtTime(.0001,t+len)
+    o.connect(g).connect(music?this.music:this.effects)
+    o.start(t);o.stop(t+len+.02)
+  }
+  private air(f:number,len:number,amp:number,delay=0){
+    const c=this.ctx!,t=c.currentTime+delay,s=c.createBufferSource(),g=c.createGain(),filter=c.createBiquadFilter()
+    filter.type='bandpass';filter.frequency.value=f;filter.Q.value=1
+    s.buffer=this.buffer;s.connect(filter).connect(g).connect(this.effects)
+    g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(amp,t+.016)
+    g.gain.exponentialRampToValueAtTime(.0001,t+len)
+    s.start(t,Math.random());s.stop(t+len+.01)
+  }
+  play=(cue:Cue,id:number)=>{
+    if(!this.ctx||this.muted)return
+    switch(cue){
+      case 'step':case 'land':
+        this.tone(115,.28,.29,0,45);this.air(560,.2,.37)
+        this.tone(410,.1,.067,.048,275,'triangle');break
+      case 'steam':this.air(2900,.52,.128,.06);break
+      case 'open':
+        for(let i=0;i<9;i++){this.tone(275+i*8,.115,.048,i*.1,182,'triangle');this.air(1400,.08,.077,i*.1)}
+        this.air(550,.95,.18);break
+      case 'slide':case 'close':
+        this.air(780,.94,.22)
+        this.tone(cue==='slide'?145:220,.84,.08,0,cue==='slide'?225:140,'triangle')
+        for(let i=0;i<4;i++)this.tone(213,.14,.065,i*.166,123)
+        break
+      case 'lock':this.tone(670,.14,.125,0,410,'triangle');this.air(2500,.135,.32);this.tone(960,.34,.056,.07);break
+      case 'hint':this.tone(880,.62,.05);this.tone(1318,.68,.045,.14);break
+      case 'page':this.air(2050,.29,.13);break
+      case 'spot':this.lastLocal=id;this.localNext=0;break
+      case 'card':case 'all':
+        const notes=cue==='card'?[79,83,86,91]:[84,86,88,91,95,100]
+        notes.forEach((n,i)=>this.tone(hz(n),1.15,.083,i*.135+(cue==='all'?.84:.23)))
+        break
+    }
+  }
+  update(g:Journey){
+    const c=this.ctx
+    if(!c||c.state!=='running'||this.muted)return
+    const t=c.currentTime,s=g.time
+    this.effects.gain.setTargetAtTime(g.album?0:1,t,.055)
+    this.music.gain.setTargetAtTime(g.active>=0?.36:g.album?.55:1,t,.42)
+    if(g.album)return
+    const [meadow,lake,forest]=regions(g.x,g.z)
+    const vols=[meadow*(.078+.025*Math.sin(s)),lake*(.082+.043*Math.sin(1.8*s)),forest*(.034+.016*Math.cos(s)),.04]
+    this.beds.forEach((b,i)=>b.gain.setTargetAtTime(vols[i],t,.25))
+    if(s>=this.next){
+      const i=this.beat%melody.length,n=melody[i]
+      if(n){
+        this.tone(hz(n),1.86,.078,0,hz(n),'sine',true)
+        this.tone(hz(n)*2,.86,.012,0,hz(n)*2,'sine',true)
+        if(i%4===0)this.tone(hz(bass[i>>3]+(i%8?7:0)),3.8,.066,0,undefined,'triangle',true)
+      }
+      this.next=s+(i%16===15?3.3:.53);this.beat++
+    }
+    if(s>this.chirp){
+      this.chirp=s+4+Math.random()*6
+      if(forest+meadow>.4){
+        const f=1480+Math.random()*700
+        this.tone(f,.23,.034,0,f*1.55);this.tone(f*1.5,.29,.025,.18,f*1.14)
+      }
+    }
+    if(g.active===this.lastLocal&&g.active!==-1&&g.elapsed>=this.localNext){
+      const u=g.elapsed
+      switch(g.active){
+        case 0:this.air(580,.91,.21);this.tone(186,.64,.06,0,144,'triangle');break
+        case 1:case 3:for(let j=0;j<3;j++)this.air(1330,.3,g.active===1?.095:.21,.21*j);break
+        case 2:this.tone(360+Math.random()*250,.16,.058,0,920);this.air(2200,.3,.105);break
+        default:this.tone(hz([76,79,83,86,91,88][Math.floor(u*1.86)%6]),1.6,.052)
+      }
+      this.localNext=u+(u<5?.55:1.9)+Math.random()*.4
+    }
+  }
+}
