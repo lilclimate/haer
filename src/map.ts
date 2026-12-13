@@ -1,86 +1,118 @@
 import {motifs} from './art'
 import {spots} from './places'
-import {beaches, paths, summit} from './world'
+import {beaches,bounds,coastZ,paths,summit,snowBase} from './world'
 
-// SVG positions share the world's (x,z) coordinates. The extra margin keeps the
-// arrow visible at the edges, including the corners of the rounded brass frame.
+// One world-space transform for the painted atlas, the pins and the player.
+// The margin also clears the rounded corners when flying along the boundary.
+const pad=65
+const {minX,maxX,minZ,maxZ}=bounds
+const left=minX-pad,right=maxX+pad,top=minZ-pad,bottom=maxZ+pad
+const repeat=(n:number,draw:(i:number)=>string)=>Array.from({length:n},(_,i)=>draw(i)).join('')
 export function mapArt(){
   const roads=paths.map(p=>'M'+p.join(' ')).join('')
-  const trees=[]
-  for(let j=0;j<5;j++)for(let i=0;i<17;i++){
-    const x=-115+16*i+(j%2)*8,z=-92+j*15+4*Math.sin(3*i+j)
-    if(z>-39&&x>0 || z>-28&&x>-60)continue
-    trees.push(`<use href="#tree" transform="translate(${x} ${z}) scale(${.94+.22*Math.cos(9*i+4*j)})" fill="${['#60955d','#87ab5c','#4c8867'][(i+2*j)%3]}"/>`)
-  }
-  return `<svg id="atlas" viewBox="-126 -111 272 195" aria-hidden="true">
+  const shore=repeat(91,i=>`${i?'L':'M'}${i*5} ${coastZ(i*5)}`)+`V${bottom}H0Z`
+  const peak=(x:number,z:number,size:number,snow:boolean)=>`
+    <g transform="translate(${x} ${z}) scale(${size})" stroke-linejoin="round">
+      <path d="M-42 12L-25-21L-17-12L-2-42L15-18L22-24L43 12Z" fill="${snow?'#7cb5c8':'#b3784a'}" stroke="${snow?'#417e9f':'#874520'}" stroke-width="3"/>
+      <path d="M-2-42L-16 11H-37L-22-15L-17-10ZM16-13L5 11H33Z" fill="${snow?'#b4e6f4':'#f1bd69'}"/>
+      <path d="M-18-14L-2-42L12-20L0-23L-3-15L-9-20Z" fill="#ffffef"/>
+    </g>`
+  return `<svg id="atlas" viewBox="${left} ${top} ${right-left} ${bottom-top}" aria-hidden="true">
     <defs>
-      <linearGradient id="grass" x2="0" y2="1">
-        <stop stop-color="#58916e"/><stop offset=".38" stop-color="#a9c775"/><stop offset="1" stop-color="#e7d391"/>
-      </linearGradient>
-      <pattern id="waves" width="22" height="13" patternUnits="userSpaceOnUse">
-        <path d="M0 4q4 3 9 0m1 6q6 2 10 0" fill="none" stroke="#def9ed" stroke-width="1.3"/>
-      </pattern>
+      <linearGradient id="grass" x2="0" y2="1"><stop stop-color="#62a67e"/><stop offset=".68" stop-color="#add06d"/><stop offset="1" stop-color="#ebcf82"/></linearGradient>
+      <pattern id="waves" width="44" height="26" patternUnits="userSpaceOnUse"><path d="M0 4q8 8 18 0m2 12q12 10 21 0" fill="none" stroke="#d2fff7" stroke-width="3"/></pattern>
       <g id="tree" stroke-linejoin="round">
-        <path d="M0 0v5" stroke="#76522d" stroke-width="2"/>
-        <path d="M-8-4q-1-4 3-5Q-1-19 5-9Q13-4 5-1Q-3 3-8-4Z" stroke="#366954" stroke-width="1.2"/>
-        <path d="M-5-6q2-4 5-4" stroke="#daea8f" opacity=".7" fill="none"/>
+        <path d="M0 0v9" stroke="#76522d" stroke-width="5"/>
+        <path d="M-13-4q-2-7 6-10Q-1-30 10-13Q19-5 8 0Q-4 5-13-4Z" stroke="#366954" stroke-width="2.4"/>
+        <path d="M-8-8q4-7 10-6" stroke="#daea8f" stroke-width="3" fill="none" opacity=".76"/>
       </g>
-      <g id="lake">
-        <ellipse cx="62" cy="5" rx="51.9" ry="35.5"/>
-        <ellipse cx="33.7" cy="20.5" rx="22.8" ry="18.7"/>
-        <path d="M55-34Q62-32 76-35T105-35T148-36V-26Q119-21 105-25T76-25T55-24Z"/>
-      </g>
+      <g id="lake"><ellipse cx="62" cy="5" rx="51.9" ry="35.5"/><ellipse cx="33.7" cy="20.5" rx="22.8" ry="18.7"/>
+        <path d="M55-34Q62-32 76-35T105-35T138-36V-26Q119-21 105-25T76-25T55-24Z"/></g>
     </defs>
-    <path d="M-126-111H146V84H-126Z" fill="url(#grass)"/>
-    <path d="M-126 28Q-76 8-62 55T36 62T146 47V84H-126Z" fill="#8fba67" opacity=".52"/>
-    <path d="M-108 11l4 3 3-5m24 5 2 4 6-3m14 33 5 3 3-5m7-52 3 4 5-5m45 65 4 4 4-5m101-12 3 5 5-6" stroke="#73954b" stroke-width="2" fill="none"/>
-    ${trees.join('')}
-    <use href="#lake" fill="#6f9c74" stroke="#f9e6a0" stroke-width="6"/>
-    <use href="#lake" fill="#57b6c2"/>
-    <ellipse cx="62" cy="4" rx="44" ry="28" fill="#438fb1" opacity=".45"/>
+    <path d="M-500-350H500V330H-500Z" fill="url(#grass)"/>
+    <path d="M-500-209Q-360-220-180-135L-131-84L-155-16L-140 54L-176 126L-152 211L-199 360H-500Z" fill="#e59860"/>
+    <path d="M-460-104Q-342-192-215-108L-178-31L-238-72L-305-44L-351-70L-393-31L-460-58ZM-468 80L-354 55L-332 113L-243 73L-180 120L-225 187L-281 151L-337 194L-480 121Z" fill="#bd6247" stroke="#ffbf77" stroke-width="12"/>
+    <path d="M-480-350H470V-185Q280-120 160-141T-62-119T-260-162L-480-229Z" fill="#d3eef3"/>
+    <path d="M-220-223Q-139-279-64-244T139-232T273-169" stroke="#f9fffb" stroke-width="39" fill="none"/>
+    ${peak(-147,-179,1.4,true)}${peak(92,-189,1.6,true)}${peak(-40,-213,1.8,true)}
+    ${repeat(70,i=>{
+      const x=-121+i%14*29+8*Math.sin(i),z=-134+Math.floor(i/14)*21+4*Math.cos(i)
+      if((z>-43&&x>0)||(z>-20&&x>-60))return ''
+      return `<use href="#tree" transform="translate(${x} ${z}) scale(${.85+.28*Math.cos(9*i)})" fill="${['#60955d','#85b563','#41826c'][i%3]}"/>`
+    })}
+    ${repeat(23,i=>`<path d="M${-183+i*13} ${92+61*Math.sin(i*5.4)}l10-10 5 7 13-6" stroke="#729546" stroke-width="4" fill="none"/>`)}
+    <path d="${shore}" stroke="#ebc677" stroke-width="65" fill="#56b6cb"/>
+    <path d="${shore}" stroke="#fff0b2" stroke-width="14" fill="#56b6cb"/>
+    <path d="${shore}" fill="url(#waves)"/>
+    <circle cx="284" cy="174" r="17" fill="#fadc92" stroke="#fff5c6" stroke-width="5"/>
+    <use href="#lake" fill="#5db9ce" stroke="#f9e6a0" stroke-width="7"/>
+    <use href="#lake" fill="#50aabe"/>
     <use href="#lake" fill="url(#waves)" opacity=".8"/>
+    ${peak(summit.x,summit.z,.68,false)}
     <g fill="none" stroke-linejoin="round" stroke-linecap="round">
-      <path d="${roads}" stroke="#986935" opacity=".47" stroke-width="4.7"/>
-      <path d="${roads}" stroke="#ffedb4" stroke-width="2.7"/>
+      <path d="${roads}" stroke="#964827" opacity=".62" stroke-width="9"/>
+      <path d="${roads}" stroke="#fff0ad" stroke-width="5"/>
+      <path d="M${snowBase.x} ${snowBase.z}V-215" stroke="#357caa" stroke-width="6" stroke-dasharray="4 9"/>
     </g>
     ${beaches.map(({land})=>`<g transform="translate(${land.x} ${land.z})">
-      <ellipse rx="7" ry="6" fill="#fff0b5"/>
-      <path d="M-5-1q2-2 5 0t5 0M-5 2q2-2 5 0t5 0" stroke="#28788a" stroke-width="1.5" fill="none"/>
+      <ellipse rx="12" ry="9" fill="#fff0b5"/>
+      <path d="M-10-3q5-4 10 0t10 0M-10 4q5-4 10 0t10 0" stroke="#28788a" stroke-width="3" fill="none"/>
     </g>`).join('')}
-    <g transform="translate(${summit.x} ${summit.z})" stroke-linejoin="round">
-      <path d="M-20 9L-12-5L-8-2L0-17L7-5L10-8L20 9Z" fill="#c38a54" stroke="#744e38" stroke-width="1.7"/>
-      <path d="M-11 8L0-16L-4 8M2-11L8 1L7-5L10-8L15 3L10 0L12 8" fill="#f6cd86"/>
-      <path d="M-6-6L0-16L6-5L1-8L-2-4L-2-7Z" fill="#fff4d5"/>
-      <path d="M-14 5l3-5m3 7 3-6M3 5l-2-5m6 6-3-6m12 6-3-5" stroke="#815136" stroke-width="1.6"/>
+    <g stroke="#71472b" stroke-width="3" fill="#e8b96d">
+      <rect x="98" y="-44" width="14" height="28" rx="2"/><path d="M98-37h14m-14 7h14m-14 7h14"/>
+      <path fill="#fff7d5" d="M101 16H114V24H101Z"/>
+      <path fill="#ffc887" d="M-332 15Q-300-4-280 15L-287-7H-325Z"/>
     </g>
-    <g stroke="#71472b" stroke-width="1.6" fill="#e8b96d">
-      <rect x="101" y="-38" width="8" height="16" rx="1"/>
-      <path d="M101-34h8m-8 4h8m-8 4h8"/>
-      <path fill="#fff7d5" d="M102 17H114V23H102Z"/>
-    </g>
-    <g transform="translate(-101 -85)" fill="#ffefb4" stroke="#755532">
-      <circle r="11" stroke-width="1.5"/>
-      <path d="M0-13L4-3L12 0L4 3L0 13L-4 3L-12 0L-4-3Z" fill="#faf0cf"/>
-      <path d="M0-13L4 2L0 0L-4 2Z" fill="#d44b24"/>
+    <g transform="translate(-360 -241)" fill="#fff6ce" stroke="#82552b">
+      <circle r="32" stroke-width="4"/><path d="M0-37L10-10L33 0L10 9L0 28L-10 9L-33 0L-10-10Z" stroke-width="3"/>
+      <path d="M-12 3L0-37L12 3L0-3Z" fill="#d44b24"/>
     </g>
     <g id="discoveries"></g>
     <g id="player-arrow" stroke-linejoin="round">
-      <path d="M0-11L8 8L0 4L-8 8Z" stroke="#693923" stroke-width="5"/>
-      <path d="M0-11L8 8L0 4L-8 8Z" fill="#ed4929" stroke="#ffffda" stroke-width="2.7"/>
+      <path d="M0-39L29 28L0 15L-29 28Z" stroke="#693923" stroke-width="17"/>
+      <path d="M0-39L29 28L0 15L-29 28Z" fill="#ec4425" stroke="#ffffda" stroke-width="9"/>
     </g>
   </svg>`
 }
 
-export function pin(id:number){
-  const {x,z,name}=spots[id]
-  // Offset the two neighbouring badges so both remain readable at the fork.
-  const dx=id===0?-4:id===2?4:0
-  return `<g class="map-spot" data-spot="${id}" transform="translate(${x} ${z})">
-    <title>${name}</title>
-    <path d="M0 0L${dx}-22" stroke="#743d1c" stroke-width="2"/>
-    <g transform="translate(${dx} -22)">
-      <circle r="10" fill="#fff7ce" stroke="#753c21" stroke-width="1.8"/>
-      <g transform="translate(-8 -8) scale(.25)">${motifs[id]}</g>
-    </g>
-  </g>`
+// Layout uses a stable ID order, independent of the order of discovery. Only
+// move a pin when a neighbouring badge or the live arrow would cover it.
+const badges=new WeakMap<HTMLElement,{key:string,order:number[],positions:{x:number,z:number}[]}>()
+export function updatePins(node:HTMLElement,cards:Set<number>,x:number,z:number){
+  const ids=[...cards],key=ids.join(',')
+  let layout=badges.get(node)
+  if(!layout||layout.key!==key){
+    node.innerHTML=ids.map(id=>`<g class="map-spot" data-spot="${id}"><title>${spots[id].name}</title>
+      <path stroke="#6c4127" stroke-width="4" fill="none"/>
+      <g><circle r="33" fill="#fff7ce" stroke="#753c21" stroke-width="5"/>
+      <g transform="translate(-28 -28) scale(.875)">${motifs[id]}</g></g></g>`).join('')
+    layout={key,order:ids.slice().sort((a,b)=>a-b),positions:[]}
+    badges.set(node,layout)
+  }
+  if(layout.positions.length===ids.length&&layout.positions.every(p=>Math.hypot(x-p.x,z-p.z)>87))return
+  const positions:{x:number,z:number}[]=[]
+  for(const id of layout.order){
+    const origin=spots[id]
+    let best=origin as {x:number,z:number},cost=Infinity
+    // Spiral of candidate positions. Prefer the nearest, then a short
+    // pointer leading outwards from the dense cluster by the old lake.
+    for(let r=0;r<=320;r+=20){
+      if(r>cost)break
+      for(let k=0;k<(r?24:1);k++){
+        const a=Math.PI*k/12
+        const px=origin.x+r*Math.sin(a),pz=origin.z-r*Math.cos(a)
+        if(px<left+45||px>right-45||pz<top+45||pz>bottom-45)continue
+        const d=Math.hypot(px-x,pz-z)
+        if(d<94||positions.some(p=>Math.hypot(p.x-px,p.z-pz)<77))continue
+        const overlap=layout.order.some(other=>other!==id&&Math.hypot(spots[other].x-px,spots[other].z-pz)<46)
+        const score=r+(overlap?44:0)+(d<115?8:0)
+        if(score<cost){best={x:px,z:pz};cost=score}
+      }
+    }
+    positions.push(best)
+    const pin=node.children[ids.indexOf(id)]
+    pin.children[1].setAttribute('d',`M${origin.x} ${origin.z}L${best.x} ${best.z}`)
+    pin.children[2].setAttribute('transform',`translate(${best.x} ${best.z})`)
+  }
+  layout.positions=positions
 }

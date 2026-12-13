@@ -2,7 +2,7 @@ import {Journey,movement,travelKeys} from './game'
 import {Sound} from './sound'
 import {createView} from './view'
 import {spots} from './places'
-import {beaches,climbBases,summit} from './world'
+import {beaches,bounds,climbBases,snowBase,summit,takeoff} from './world'
 import {createUI} from './ui'
 
 function launch(){
@@ -10,15 +10,18 @@ function launch(){
   const g=new Journey(),sound=new Sound()
   g.cue=sound.play
   const view=createView(g,host)
-  const ui=createUI(host,g,sound)
+  const ui=createUI(host,g,sound,render)
   const landmarks=[
     {...climbBases[0],name:'东山脚'},{...climbBases[1],name:'西山脚'},{...summit,name:'山顶'},
     {...beaches[0].land,name:'月牙湖缓岸'},{...beaches[0].water,name:'月牙湖入水处'},
     {...beaches[1].land,name:'码头缓岸'},{...beaches[1].water,name:'码头入水处'},
-    {x:62,z:5,name:'湖心'}
+    {x:62,z:5,name:'湖心'},{...snowBase,name:'雪山脚'},
+    {...beaches[2].land,name:'灯塔沙滩'},{...beaches[2].water,name:'灯塔入水处'},
+    {...beaches[3].land,name:'海岛沙滩'},{...beaches[3].water,name:'海岛入水处'},
+    {...takeoff,name:'峡谷起飞点'}
   ]
   function sync(){
-    sound.update(g)
+    if(!g.waiting)sound.update(g)
     ui()
   }
   function render(){view.draw();sync()}
@@ -43,7 +46,7 @@ function launch(){
   })
   window.addEventListener('keyup',e=>g.release(e.code))
   view.canvas.addEventListener('pointerdown',e=>{
-    if(e.button!==0||g.album||g.busy)return
+    if(e.button!==0||g.waiting||g.album||g.busy)return
     const hit=view.pick(e.clientX,e.clientY)
     if(hit)g.target({x:hit.x,z:hit.z},hit.blocked)
     else if(g.requestMove())g.halt()
@@ -60,7 +63,7 @@ function launch(){
   function frame(now:number){
     const dt=Math.max(0,Math.min(.16,(now-last)/1000))
     last=now
-    if(!document.hidden){step(dt);render()}
+    if(!document.hidden&&!g.waiting){step(dt);render()}
     requestAnimationFrame(frame)
   }
   Object.assign(window,{
@@ -70,12 +73,13 @@ function launch(){
     render_game_to_text(){
       return JSON.stringify({
         coordinates:'World metres, +x east/right, +z south/down, +y up, yaw 0 north, positive west. Screen pixels from top left.',
-        mode:g.mode,travel:g.travel,change:g.change,landing:g.landing,
+        bounds,entry:g.entry,region:g.region,mode:g.mode,travel:g.travel,change:g.change,landing:g.landing,
         player:{...g.pos,y:g.baseY,yaw:g.yaw,distance:g.distance},openness:g.openness,
         landmarks:landmarks.map(p=>({...p,screen:view.project(p.x,p.z)})),
-        actions:!g.busy&&!g.album?{walk:g.reason('walk'),climb:g.reason('climb'),swim:g.reason('swim'),fly:g.reason('fly'),balcony:g.balconyReason}:null,
+        actions:!g.waiting&&!g.busy&&!g.album?{walk:g.reason('walk'),climb:g.reason('climb'),swim:g.reason('swim'),fly:g.reason('fly'),balcony:g.balconyReason}:null,
         target:g.destination??null,invalid:g.invalid,near:g.hint,locked:g.locked,active:g.active,elapsed:g.elapsed,
-        album:g.album,detail:g.detail,cards:[...g.cards],saveFailed:g.failed,help:g.help,muted:sound.muted,
+        album:g.album,albumPage:g.albumPage,detail:g.detail,cards:[...g.cards],saved:g.savedUntil>g.time,
+        saveFailed:g.failed,help:g.help,muted:sound.muted,
         note:g.messageUntil>g.time?g.message:'',spots:spots.map(s=>({...s,screen:view.project(s.x,s.z)})),
         render:view.stats()
       })

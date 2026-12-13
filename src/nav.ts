@@ -1,5 +1,5 @@
 import type {Point} from './places'
-import {canTravel,onSummit,type Travel} from './world'
+import {canTravel,paths,surface,type Travel} from './world'
 
 // The graph only proposes routes. Validate every continuous segment against the
 // same footprint used for keyboard movement, including short diagonals.
@@ -39,12 +39,53 @@ class Heap {
   }
 }
 const key=(p:Point)=>p.z*2048+p.x
-export function route(from:Point,to:Point,travel:Travel='walk'):Point[]{
-  if(!canTravel(travel,to.x,to.z))return []
-  // The platform is a separate walkable island. Only a mode change connects
-  // it to the valley, so searching the whole map on foot cannot help.
-  if(travel==='walk' && onSummit(from.x,from.z)!==onSummit(to.x,to.z))return []
-  if(clear(from,to,travel))return [to]
+const distance=(a:Point,b:Point)=>Math.hypot(a.x-b.x,a.z-b.z)
+// Roads are also a sparse graph of known clear corridors. A long click on
+// another road should not flood-fill the intervening forest or lake.
+type Junction=Point & {links:Junction[]}
+const road=new Map<number,Junction>()
+function junction(x:number,z:number) {
+  const id=key({x,z})
+  if(!road.has(id))road.set(id,{x,z,links:[]})
+  return road.get(id)!
+}
+function onRoad(from:Point,to:Point){
+  if(!road.size)for(const points of paths){
+    let last:Junction|undefined
+    for(const [x,z] of points){
+      const point=junction(x,z)
+      if(last && clear(last,point)){
+        last.links.push(point)
+        point.links.push(last)
+      }
+      last=point
+    }
+  }
+  const join=(p:Point)=>[...road.values()].filter(q=>distance(p,q)<=44)
+    .sort((a,b)=>distance(a,p)-distance(b,p)).find(q=>clear(p,q))
+  const a=join(from), b=join(to)
+  if(!a||!b)return []
+  const heap=new Heap(),best=new Map<number,number>()
+  heap.push({...a,prev:null,cost:0,score:0})
+  while(heap.data.length){
+    const p=heap.pop(),next=road.get(key(p))!
+    if(best.has(key(p)))continue
+    best.set(key(p),p.cost)
+    if(next===b){
+      const result:Point[]=[to]
+      for(let q:Node|null=p;q;q=q.prev)
+        if(distance(q,result[0])>.001 && distance(q,from)>.001)result.unshift({x:q.x,z:q.z})
+      return result
+    }
+    for(const q of next.links){
+      if(best.has(key(q)))continue
+      const cost=p.cost+distance(p,q)
+      heap.push({x:q.x,z:q.z,prev:p,cost,score:cost+distance(q,b)})
+    }
+  }
+  return []
+}
+function grid(from:Point,to:Point,travel:Travel,spacing:number):Point[]{
   const heap=new Heap(),best=new Map<number,number>()
   const dist=(x:number,z:number)=>Math.hypot(to.x-x,to.z-z)
   function offer(x:number,z:number,prev:Node|null,step:number){
@@ -54,13 +95,14 @@ export function route(from:Point,to:Point,travel:Travel='walk'):Point[]{
     best.set(id,cost)
     heap.push({x,z,prev,cost,score:cost+dist(x,z)*1.035})
   }
-  for(let x=Math.round(from.x*2)/2-.5;x<=from.x+.76;x+=.5)
-    for(let z=Math.round(from.z*2)/2-.5;z<=from.z+.76;z+=.5)
+  const start=(axis:number)=>(Math.round(axis/spacing)-1)*spacing
+  for(let x=start(from.x);x<=from.x+1.5*spacing;x+=spacing)
+    for(let z=start(from.z);z<=from.z+1.5*spacing;z+=spacing)
       offer(x,z,null,Math.hypot(x-from.x,z-from.z))
-  while(heap.data.length&&best.size<170000){
+  while(heap.data.length){
     const p=heap.pop()
     if(p.cost>best.get(key(p))!)continue
-    if(dist(p.x,p.z)<1.15&&clear(p,to,travel)){
+    if(dist(p.x,p.z)<2.3*spacing&&clear(p,to,travel)){
       const raw:Point[]=[to],path:Point[]=[]
       for(let q:Node|null=p;q;q=q.prev)raw.push({x:q.x,z:q.z})
       let base=from
@@ -69,9 +111,24 @@ export function route(from:Point,to:Point,travel:Travel='walk'):Point[]{
       }
       return path
     }
-    for(let dx=-.5;dx<=.5;dx+=.5)for(let dz=-.5;dz<=.5;dz+=.5){
-      if(dx||dz)offer(p.x+dx,p.z+dz,p,dx*dz?Math.SQRT1_2:.5)
+    for(let dx=-spacing;dx<=spacing;dx+=spacing)for(let dz=-spacing;dz<=spacing;dz+=spacing){
+      if(dx||dz)offer(p.x+dx,p.z+dz,p,dx*dz?Math.SQRT2*spacing:spacing)
     }
   }
   return []
+}
+export function route(from:Point,to:Point,travel:Travel='walk'):Point[]{
+  if(!canTravel(travel,to.x,to.z) || surface(travel,from.x,from.z)!==surface(travel,to.x,to.z))return []
+  if(clear(from,to,travel))return [to]
+  const far=distance(from,to)>40
+  if(far && travel==='walk'){
+    const road=onRoad(from,to)
+    if(road.length)return road
+  }
+  // Keep the half-metre fallback for narrow gaps next to piers and trunks.
+  if(far){
+    const wide=grid(from,to,travel,2)
+    if(wide.length)return wide
+  }
+  return grid(from,to,travel,.5)
 }

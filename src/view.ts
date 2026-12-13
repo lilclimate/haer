@@ -1,10 +1,10 @@
 import {horizon} from './sky'
 import * as T from 'three'
-import {cliffView,createWorld,heightAt,onSummit,pickSurfaces,summit,type Travel} from './world'
+import {beaches,cliffView,createWorld,heightAt,onSummit,pickSurfaces,summit,type Travel} from './world'
 import {createCastle} from './castle'
 import {createSpots} from './spots'
 import type {Journey} from './game'
-import {smooth,clamp} from './places'
+import {smooth,clamp,spots} from './places'
 
 function discMap(paint:(ctx:CanvasRenderingContext2D)=>void) {
   const canvas=document.createElement('canvas')
@@ -110,17 +110,17 @@ export function createView(g:Journey,host:HTMLElement){
       c.beginPath();c.roundRect(-54,y,108,27,8);c.fill()
     }
   })
-  const trail=Array.from({length:6},()=>({mesh:decal(sole,1.01),at:-10}))
-  let lastStep=0
+  const trail=Array.from({length:12},()=>({mesh:decal(sole,.784),at:-10}))
+  const imprint=new T.Vector3()
+  let nextPrint=0
   function tracks(){
-    const step=Math.floor(g.distance/1.1)
-    if(step!==lastStep&&g.travel==='walk'&&!g.change){
-      const mark=trail[step%trail.length]
-      const side=step%2?.704:-.704,cos=Math.cos(g.yaw),sin=Math.sin(g.yaw)
-      lay(mark.mesh,g.x+side*cos-.55*sin,g.z-side*sin-.55*cos,.033,g.yaw)
+    for(const {foot,landed} of castle.feet){
+      if(!landed||g.travel!=='walk'||g.change)continue
+      const mark=trail[nextPrint++%trail.length]
+      foot.getWorldPosition(imprint)
+      lay(mark.mesh,imprint.x,imprint.z,.033,g.yaw)
       mark.at=g.time
     }
-    lastStep=step
     for(const {mesh,at} of trail){
       mesh.visible=g.time-at<3.4
       if(mesh.visible)mesh.material.opacity=.36*(1-smooth((g.time-at)/3.4))
@@ -146,6 +146,7 @@ export function createView(g:Journey,host:HTMLElement){
   }
   let followX=g.x,followZ=g.z,followY=g.baseY
   let lastTime=-1
+  const forestMist=new T.Color(0x508084),duskMist=new T.Color(0xa99bde)
   function draw(force=false){
     const dt=Math.max(0,g.time-(lastTime<0?g.time:lastTime))
     if(g.album&&!force&&lastTime>=0)return
@@ -160,29 +161,56 @@ export function createView(g:Journey,host:HTMLElement){
     // Show the ascent on either side without hiding it under the map.
     // At the top, first let the player see the balcony unfold up close,
     // then ease back to frame both shores. Closing reverses the current view.
+    const distance=(i:number)=>Math.hypot(x-spots[i].x,z-spots[i].z)
     const dx=Math.abs(x-summit.x),dz=Math.abs(z-summit.z)
     const base=smooth((30-dx)/10)*smooth((9-dz)/5)*smooth((dx-8)/11)*(1-air)
     const viewing=g.mode==='viewing'||g.mode==='closing'
     const vista=onSummit(x,z)&&viewing?smooth(g.elapsed/3.8)*open:0
     const panorama=5.25*vista*Math.max(1,1.78/camera.aspect)
-    const zoom=Math.max(1,1.56/camera.aspect)*(1+.14*open+.17*swim+.65*base)+panorama
-    const cliff=cliffView(x,z)*(1-air)
+    // Frame the stone trail above the player, and both the takeoff point
+    // and cloud terrace across the gap. Do not rotate with the castle.
+    const glacier=spots[7],cloud=spots[11]
+    const glacierTrail=smooth((12-Math.abs(x-glacier.x))/8)*smooth((z-glacier.z-7)/20)*
+      smooth((43-(z-glacier.z))/10)*(1-air)
+    const approach=air*smooth((55-distance(11))/14)*smooth((distance(11)-5)/16)*smooth((z-cloud.z+8)/16)
+    const bank=Math.min(...beaches.map(b=>Math.hypot(x-b.water.x,z-b.water.z)))
+    const wideWater=swim*smooth((bank-4)/22)
+    const lookout=viewing?smooth(g.elapsed/1.85)*open:0
+    const dusk=lookout*smooth((7-distance(7))/4)
+    const rainbow=lookout*smooth((7-distance(11))/4)
+    const lighthouse=smooth((21-distance(8))/13)*(1-air)
+    const zoom=Math.max(1,1.56/camera.aspect)*(1.053+.14*open+.17*swim+.65*base+
+      .55*wideWater+.56*lighthouse+.11*(dusk+rainbow))+panorama
+    // Avoid crossing the far side of a vertical rock wall when walking
+    // around the back of a mountain or around the isolated plateau.
+    const behind=(id:number,halfWidth:number,edge:number)=>{
+      const gap=spots[id].z-edge-z
+      return smooth((halfWidth+8-Math.abs(spots[id].x-x))/8)*smooth((30-gap)/19)*smooth((gap+4)/5)
+    }
+    const cliff=Math.max(cliffView(x,z),behind(7,14,15),behind(11,12,14))*(1-air)
     const pan=followX+(29-followX)*vista-Math.sign(x-summit.x)*base*5.6
-    const lift=9.25+6*Math.max(climb,vista)+5*base+8.75*cliff+13*air
-    camera.position.set(pan,followY+lift*zoom,followZ+(16.1-10*cliff+4.4*air)*zoom)
-    const focus=2.68+.75*open*smooth((14-Math.hypot(x+39,z+62))/9)-.56*swim
-    camera.lookAt(pan,followY+focus-air*(1.6+followY*.47),followZ-2.25+air*1.8)
+    const skyView=dusk+rainbow
+    const lift=9.25+6*Math.max(climb,vista)*(1-skyView)+5*base+14*cliff+13*air+
+      11.5*approach+glacierTrail*(17-6*climb)-2*skyView
+    const depth=16.1-13*cliff+4.4*air+15*approach+18*glacierTrail+3*skyView
+    camera.position.set(pan,followY+lift*zoom,followZ+depth*zoom)
+    const focus=2.46+.75*open*smooth((14-distance(4))/9)-.56*swim+2.86*glacierTrail+
+      2.87*lighthouse+1.65*skyView
+    const altitude=clamp(followY-Math.max(0,heightAt(followX,followZ)),0,21)
+    camera.lookAt(pan,followY+focus-air*(1.6+altitude*.47)*(1-approach),
+      followZ-2.25+air*1.8-4*glacierTrail-11*approach)
     camera.updateMatrixWorld()
-    const shade=smooth((21-Math.hypot(x-63,z+60))/14)*(1-air)
-    sky(x,z,shade,vista)
-    hemi.intensity=1.58-shade*.87;sun.intensity=2.17-shade*1.84
-    fog.color.set(0xd6eff6).lerp(new T.Color(0x508084),shade)
-    const pullback=panorama*25
+    const shade=smooth((21-distance(5))/14)*(1-air)
+    sky(x,z,shade,vista,dusk)
+    hemi.color.set(0xfff8ee).lerp(duskMist,dusk)
+    hemi.intensity=1.58-shade*.87;sun.intensity=2.17-shade*1.84-dusk*.67
+    fog.color.set(0xd6eff6).lerp(forestMist,shade).lerp(duskMist,dusk)
+    const pullback=panorama*25+28*approach+18*glacierTrail+12*wideWater
     fog.near=29-shade*10+pullback;fog.far=83-shade*24+pullback
     sun.position.set(x-17,y+31,z+11);sun.target.position.set(x,y,z-4)
     castle.root.position.set(x,y,z);castle.root.rotation.y=g.yaw
     castle.update(g,dt)
-    world.update(t,dt,x,z,camera)
+    world.update(t,dt,x,z,camera,y)
     sites.update(t,dt,x,z,g.yaw,g.active,g.elapsed)
     tracks()
     contact.scale.x=4.5+open*2;contact.material.opacity=1-.72*air;lay(contact,x,z,.044)

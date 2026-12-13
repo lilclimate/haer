@@ -34,11 +34,14 @@ export function horizon(scene:T.Scene){
   mist.addColorStop(0,'#d6eff600');mist.addColorStop(1,'#d6eff6')
   c.fillStyle=mist;c.fillRect(0,350,3072,162)
   const map=new T.CanvasTexture(tile);map.colorSpace=T.SRGBColorSpace
-  const plane=new T.Mesh(new T.PlaneGeometry(210,35),new T.MeshBasicMaterial({map,fog:false}))
+  // Paint the sky first, without writing depth. On the extended map the
+  // nearby glacier, arch and lighthouse must always draw in front of it.
+  const plane=new T.Mesh(new T.PlaneGeometry(336,56),new T.MeshBasicMaterial({map,fog:false,depthWrite:false}))
+  plane.renderOrder=-100
   scene.add(plane)
-  return (x:number,z:number,shade:number,vista:number)=>{
-    plane.position.set(x*.914,17.6+16*vista,z-53-42*vista)
+  return (x:number,z:number,shade:number,vista:number,dusk:number)=>{
+    plane.position.set(x*.914,28+26*vista,z-92-42*vista)
     plane.scale.setScalar(1+vista)
-    plane.material.color.setRGB(1-shade*.9,1-shade*.71,1-shade*.74)
+    plane.material.color.setRGB(1-shade*.9-dusk*.52,1-shade*.71-dusk*.75,1-shade*.74-dusk*.19)
   }
 }

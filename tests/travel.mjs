@@ -83,7 +83,7 @@ export async function verifyTravel({page,seed,advance,state,click,snap,go}){
   assert.equal((await arrive('walk')).near,0)
   await press('Space');await advance(2050)
   assert.deepEqual((await state()).cards,[0]);await verifyMap()
-  await page.reload();await verifyMap()
+  await page.reload();await click('#continue');await verifyMap()
   assert.deepEqual((await state()).cards,[0])
 
   const cards=[1,4]
@@ -110,7 +110,7 @@ export async function verifyTravel({page,seed,advance,state,click,snap,go}){
   await press('Space');await advance(2100)
   assert.equal((await state()).travel,'climb')
   await press('1')
-  const safe=(await arrive('walk')).player
+  await arrive('walk')
   await press('4');await arrive('fly')
   await hold('ArrowRight',1450)
   await click('#fly')
@@ -121,11 +121,11 @@ export async function verifyTravel({page,seed,advance,state,click,snap,go}){
   assert.equal(await page.locator('#fly span').textContent(),'落到湖面')
   await verifyMap();await snap('above-lake')
   await press('4');await advance(1370);await snap('landing')
-  await arrive('swim')
-  await page.reload()
+  const lake=(await arrive('swim')).player
+  await page.reload();await click('#continue')
   const resumed=await state()
-  assert.equal(resumed.travel,'walk')
-  for(const k of ['x','z','yaw'])assert.equal(resumed.player[k],safe[k])
+  assert.equal(resumed.travel,'swim')
+  for(const k of ['x','y','z','yaw'])assert.equal(resumed.player[k],lake[k])
   assert.deepEqual(resumed.cards,cards)
   await verifyMap()
 
@@ -157,7 +157,7 @@ export async function verifyTravel({page,seed,advance,state,click,snap,go}){
   await hold('ArrowRight',14000)
   await snap('far-shore')
   await click('#walk');await arrive('walk')
-  await page.reload();await verifyMap()
+  await page.reload();await click('#continue');await verifyMap()
   const ashore=await state()
   assert.equal(ashore.player.x,115)
   assert.equal(ashore.player.z,11)

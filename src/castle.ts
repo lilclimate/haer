@@ -6,12 +6,26 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 
 const pi = Math.PI, tau = pi * 2
 const cream = 0xffdda0, ivory = 0xfff1c7, timber = 0x7f3d2e, oak = 0xc6773e
-const red = 0xe74924, rose = 0xff7130, wine = 0x8d281e, teal = 0x158288, blue = 0x13465b
+const red = 0xcf4226, rose = 0xee5927, wine = 0x8d281e, teal = 0x158288, blue = 0x13465b
 const iron = 0x253748, copper = 0xc5632e, brass = 0xf5ac3d, sun = 0xffef85
 const vec = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z)
 const up = vec(0, 1, 0)
 const ease = (value: number, a: number, b: number) => T.MathUtils.smoothstep(value, a, b)
 const material = new T.MeshStandardMaterial({ vertexColors: true, roughness: .68, metalness: .08 })
+// Brass and copper pick up a small moving reflection from the water below.
+// Restrict it to their two vertex colours so the wooden houses stay matte.
+const reflection={value:new T.Vector2()}
+material.onBeforeCompile=shader=>{
+  shader.uniforms.reflection=reflection
+  shader.fragmentShader='uniform vec2 reflection;\n'+shader.fragmentShader
+    .replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
+      float polished=1.-step(.017,min(distance(vColor.rgb,vec3(.913,.412,.047)),
+        distance(vColor.rgb,vec3(.558,.125,.027))));
+      roughnessFactor-=.31*polished;`)
+    .replace('#include <opaque_fragment>',`float ripple=.5+.5*sin(5.*vViewPosition.y+3.*vViewPosition.x+reflection.x*2.3);
+      outgoingLight+=polished*reflection.y*vec3(.08,.39,.45)*(.35+.65*ripple)*smoothstep(-.37,.67,-normal.y);
+      #include <opaque_fragment>`)
+}
 
 // One coloured mesh per rigid assembly, including all the small fasteners and trim.
 class Assembly {
@@ -91,7 +105,7 @@ function roundTower(a: Assembly, x: number, z: number, r: number, h: number, col
 // The clock house has two opening roof leaves. Each course has its own raised lip.
 function makeHouse(parent:T.Group) {
   const a = new Assembly()
-  a.box(cream,0,.60,.12,1.3,1.25,1.5,.055)
+  a.box(0xb96b3c,0,.60,.12,1.3,1.25,1.5,.055)
   const gable = new T.Shape()
   gable.moveTo(-.67,1.16)
   gable.lineTo(.67,1.16)
@@ -138,7 +152,7 @@ function makeHouse(parent:T.Group) {
       roof.box([red,rose,0xe65320][i%3],dx,.068,0,.212,.084,1.85,.022)
       for(let j=0;j<7;j++){
         const z=(j-3)*.251+(i%2?.052:-.047)
-        roof.box(i%3===1?0xef5b28:0xd13522,dx,.113,z,.177,.013,.014)
+        roof.box(i%3===1?0xdd4d28:0xbe321e,dx,.113,z,.177,.013,.014)
       }
     }
     roof.box(brass,1.155*s,-.01,0,.046,.072,1.884)
@@ -147,82 +161,159 @@ function makeHouse(parent:T.Group) {
   })
 }
 
-function makeDetails(parent:T.Group){
-  const a = new Assembly()
-  // Wooden, riveted hull on a flared engine bell.
-  a.drum(iron,0,-.396,0,.52,.33,.91)
-  a.drum(copper,0,-.399,0,.772,.095,.817)
-  a.drum(brass,0,-.546,0,.594,.061)
-  a.box(blue,0,-.228,0,2.55,.243,1.868,.11)
-  a.box(copper,0,-.252,0,2.601,.077,1.904,.035)
-  a.box(timber,0,-.046,0,2.712,.133,2.121,.052)
-  for(let i=-6;i<=6;i++){
-    a.box(i%2===0?oak:0xd58b4d,i*.202,.023,0,.197,.052,2.052,.011)
-    for(const s of [-1,1]) a.drum(brass,i*.185,-.222,.956*s,.034,.035,.034,'z',8)
+// Service hatches, cinch rings and riveted sheet-metal patches follow the
+// curvature of the boiler. The front of the castle faces local -Z.
+function makeBoiler(body:T.Group) {
+  const a=new Assembly()
+  const profile=[[0,-.59],[.78,-.59],[1.05,-.46],[1.24,-.22],[1.29,.05],[1.23,.32],[1.02,.555],[0,.555]]
+  a.put(new T.LatheGeometry(profile.map(([r,y])=>new T.Vector2(r,y)),32),0x485565,0,0,0)
+  for(const [y,r] of [[-.51,.972],[-.23,1.256],[.31,1.246],[.508,1.114]]){
+    a.drum(iron,0,y,0,r,.068,r,'y',32)
+    a.drum(y<0?copper:brass,0,y,0,r+.012,.024,r+.012,'y',32)
+  }
+  for(let i=0;i<24;i++){
+    const t=tau*i/24, x=Math.sin(t),z=Math.cos(t)
+    if(i%4===2||i===15||i===22) {
+      a.box(i===15?teal:0xad4d34,x*1.279,.04,z*1.279,.319,.385,.062,.024,0,t)
+      for(const q of [-1,1])for(const h of [-.091,.175]){
+        a.bead(brass,1.311*x+q*.101*z,h,1.311*z-q*.101*x,.022)
+      }
+    }else{
+      a.box(iron,1.284*x,.051,1.284*z,.046,.541,.032,0,0,t)
+      for(const h of [-.164,.268])a.bead(brass,1.293*x,h,1.293*z,.025)
+    }
+  }
+  a.drum(iron,0,.052,-1.238,.478,.191,.474,'z',24)
+  a.drum(copper,0,.052,-1.34,.425,.058,.425,'z',24)
+  a.drum(blue,0,.052,-1.384,.336,.048,.335,'z',24)
+  a.drum(sun,0,.052,-1.408,.275,.046,.275,'z',24)
+  for(let i=-2;i<=2;i++){
+    a.box(iron,.103*i,.052,-1.438,.049,.555-.039*i*i,.056)
+  }
+  for(let i=0;i<12;i++){
+    const t=i*pi/6
+    a.bead(brass,.382*Math.cos(t),.052+.382*Math.sin(t),-1.367,.026)
   }
   for(const s of [-1,1]){
-    a.box(brass,0,-.058,1.071*s,2.52,.04,.031)
-    a.box(blue,0,-.173,.971*s,.8,.385,.135,.064)
+    a.box(iron,s*.735,.521,0,1.525,.17,2,.073)
+    a.box(oak,s*.735,.582,0,1.551,.095,2.031,.036)
+    a.pipe(copper,.078,vec(s*.57,-.196,-1.09),vec(s*.626,-.093,-1.263),
+      vec(s*.726,.401,-1.23),vec(s*1.14,.523,-.78))
+    a.drum(brass,s*.65,.073,-1.257,.115,.064)
   }
-  a.build(parent)
-  // Turrets slide on short steel skids over the deck, ahead of the roof opening.
-  const port = new T.Group(), starboard = new T.Group()
-  parent.add(port,starboard)
-  function skid(s:number){
-    a.box(blue,.824*s,.064,0,1.007,.069,1.857,.023)
-    for(const dz of [-.83,.83]) a.box(brass,.839*s,.103,dz,1.011,.037,.074)
+  // A padded inspection ladder on the rear, kept clear of the gear train.
+  for(const x of [.487,.893]){
+    a.pipe(copper,.037,vec(x,-.409,.726),vec(x,-.363,1.235),vec(x,.761,1.241),vec(x,.8,.832))
   }
-  skid(-1)
-  const x=-.922,z=-.431
-  roundTower(a,x,z,.465,1.788,cream)
-  a.drum(wine,x,1.808,z,.621,.129,.577)
-  // Overlapping shingles on a tapering, slightly curved spire.
-  for(let i=0;i<7;i++){
-    const f=(j:number)=>.044+.582*(1-j/7)**1.49
-    a.drum([red,0xef5628,0xf65e25][i%3],x,1.936+.133*i,z,f(i),.152,f(i+1)-.027)
-    a.drum(wine,x,1.866+.133*i,z,f(i),.025)
-  }
-  a.bead(brass,x,2.833,z,.098)
-  a.drum(brass,x,3.014,z,.021,.403)
-  a.bead(brass,x,3.222,z,.047)
-  // Side boiler with a glowing porthole and copper elbows.
-  a.drum(teal,-.949,.457,.437,.344,.775,.344,'z')
-  for(const zz of [.143,.574,.789]) a.drum(brass,-.949,.457,zz,.366,.048,.366,'z')
-  a.drum(blue,-.949,.457,.828,.294,.069,.294,'z')
-  a.drum(copper,-.949,.457,.88,.212,.093,.212,'z')
-  a.drum(sun,-.949,.457,.94,.141,.032,.141,'z')
-  a.pipe(copper,.071,vec(-1.208,.48,.578),vec(-1.251,.823,.511),vec(-1.244,1.001,.276),vec(-1.1,.993,-.245))
-  a.pipe(brass,.042,vec(-.904,.598,.64),vec(-.906,.961,.497),vec(-.862,1.037,-.223))
-  a.build(port)
-  skid(1)
-  const domeX = 1.012
-  roundTower(a,domeX,.478,.363,1.008,ivory)
-  a.drum(blue,domeX,1.015,.478,.468,.124,.455)
-  const profile=[[.46,0],[.479,.04],[.401,.1],[.371,.24],[.323,.328],[.126,.437],[.052,.57],[0,.58]]
-  a.put(new T.LatheGeometry(profile.map(([r,y])=>new T.Vector2(r,y)),20),teal,domeX,1.06,.478)
-  a.drum(brass,domeX,1.103,.478,.481,.035)
-  a.bead(brass,domeX,1.658,.478,.088)
-  a.drum(brass,domeX,1.731,.478,.019,.182)
-  a.box(blue,.907,.504,-.373,.759,.922,.855,.085)
-  for(let i=0;i<5;i++) a.box(brass,1.297,.24+i*.124,-.378,.059,.052,.587,.019)
-  a.pipe(copper,.087,vec(1.2,.35,-.683),vec(1.374,.547,-.625),vec(1.361,1.066,-.496),vec(.998,1.249,-.444))
-  for(const [cx,cz,top,r] of [[1.102,-.321,2.373,.155],[.833,-.716,1.955,.125]]){
-    a.drum(copper,cx,(.5+top)/2,cz,r*1.34,top-.5,r)
-    for(const y of [.97,1.357,top-.217,top-.061]){
-      a.drum(y===top-.061?blue:brass,cx,y,cz,r*1.403,.096)
+  for(let i=0;i<6;i++)a.drum(brass,.69,-.272+.18*i,1.251,.036,.438,.036,'x',10)
+  a.build(body)
+}
+
+// The original clock house sits among crooked, cantilevered timber rooms.
+// Build the roof layers separately from the furnace and the folding balcony.
+function makeRoom(parent:T.Group,x:number,y:number,z:number,w:number,h:number,d:number,skew:number,wood:number){
+  const room=new T.Group(),a=new Assembly()
+  room.position.set(x,y,z);room.rotation.z=skew
+  parent.add(room)
+  a.box(wood,0,h*.5,0,w,h,d,.04)
+  for(const s of [-1,1]){
+    for(const k of [-1,1]){
+      a.box(timber,s*(w*.5-.026),h*.5,k*(d*.5-.026),.077,h,.077)
     }
-    a.drum(brass,cx,top-.024,cz,r*1.474,.07)
-    a.drum(iron,cx,top+.014,cz,r*1.095,.02)
+    for(const j of [.02,h-.03])a.box(timber,0,j,s*d*.5,w+.111,.094,.071)
+    for(const q of [-1,1]){
+      const xx=w*.204*q,yy=h*.53,zz=s*(d*.5+.023)
+      a.box(cream,xx,yy,zz,w*.287,h*.535,.057)
+      a.box(sun,xx,yy,zz+s*.033,w*.212,h*.426,.036)
+      a.box(timber,xx,yy,zz+s*.062,.031,h*.454,.031)
+      a.box(timber,xx,yy,zz+s*.064,w*.271,.039,.032)
+      a.box(oak,xx,yy-h*.265,zz+s*.047,w*.351,.054,.154)
+    }
+    a.box(cream,s*w*.5,h*.54,0,.055,h*.515,d*.57)
+    a.box(sun,s*(w*.5+.039),h*.54,0,.034,h*.408,d*.48)
+    a.box(blue,s*(w*.5+.055),h*.54,0,.043,h*.408,.048)
+    a.box(oak,s*(w*.5+.055),h*.284,0,.128,.062,d*.66)
+    a.box(timber,s*w*.21,-.131,0,.072,.483,d*.71,0,-s*.829)
   }
-  a.pipe(brass,.064,vec(.674,.473,-.718),vec(.787,.63,-.895),vec(1.156,.584,-.828),vec(1.153,.438,-.572))
-  a.build(starboard)
-  const flag = new Assembly()
-  const shape = new T.Shape()
+  const tri=new T.Shape()
+  tri.moveTo(-w*.5,h);tri.lineTo(.04,h+.413*w);tri.lineTo(w*.5,h);tri.closePath()
+  a.put(new T.ExtrudeGeometry(tri,{depth:d,bevelEnabled:false}),0xc07540,0,0,-d*.5)
+  for(const s of [-1,1]){
+    for(let n=0;n<4;n++){
+      const u=n/4
+      a.box([wine,red,rose,red][n],s*w*(.535-.594*u),h+w*(.413-.422*(.9-u)),0,w*.229,.081,d+.253,.012,-s*.627)
+    }
+    a.box(wine,s*w*.614,h-.03,0,.056,.093,d+.272)
+  }
+  a.drum(copper,0,h+.425*w,0,.047,d+.257,.047,'z')
+  a.build(room)
+}
+
+const stacks=[
+  {x:1.084,z:.857,h:2.557,r:.173},
+  {x:-.888,z:.987,h:2.13,r:.122},
+  {x:1.462,z:.716,h:2.024,r:.114},
+  {x:.723,z:1.012,h:1.696,r:.105}
+]
+function makeDetails(parent:T.Group){
+  const a = new Assembly()
+  const port = new T.Group(),starboard=new T.Group()
+  parent.add(port,starboard)
+  const x=-1.074,z=-.426
+  roundTower(a,x,z,.438,1.8,0xb86a3d)
+  for(let i=0;i<7;i++){
+    const f=(j:number)=>.051+.575*(1-j/7)**1.49
+    const u=x-i*.013
+    a.drum([red,0xc33f28,0xec592b][i%3],u,1.883+.135*i,z,f(i),.158,f(i+1))
+    a.drum(wine,u,1.817+.135*i,z,f(i)+.018,.028)
+  }
+  a.bead(brass,x-.084,2.791,z,.096)
+  a.drum(brass,x-.084,2.946,z,.019,.37)
+  a.bead(brass,x-.084,3.137,z,.045)
+  a.pipe(copper,.064,vec(-.625,.134,.968),vec(-1.383,.12,.924),vec(-1.647,.546,.316),vec(-1.093,.719,.163))
+  a.build(port)
+  makeRoom(port,-1.185,.125,.49,.885,.961,.873,.085,0x844228)
+  makeRoom(starboard,1.142,.153,-.182,1.087,1.107,1.321,-.109,0x713225)
+  makeRoom(starboard,.954,.022,-1.042,.88,.693,.617,.07,teal)
+  for(const [i,{x,z,h,r}] of stacks.entries()){
+    const tint=[copper,teal,0x935134,blue][i]
+    a.drum(tint,x,h*.5,z,r*1.194,h,r)
+    a.drum(iron,x,h-.21,z,r*1.063,.317,r*1.236)
+    for(const y of [.35,.694,1.179,h-.336,h-.06]){
+      a.drum(brass,x,y,z,r*1.323,.063,r*1.323)
+    }
+    a.drum(copper,x,h,z,r*1.32,.108,r*1.39)
+    a.drum(iron,x,h+.058,z,r*1.014,.021)
+  }
+  a.pipe(brass,.067,vec(.44,.002,1.133),vec(.534,1.087,1.228),vec(1.034,1.223,1.248),vec(1.458,.698,.815))
+  a.pipe(copper,.046,vec(-.348,0,1.069),vec(-.43,.557,1.141),vec(-.784,.845,1.15),vec(-.91,1.145,.981))
+  a.build(parent)
+  const flag = new Assembly(),shape = new T.Shape()
   shape.moveTo(0,.009); shape.lineTo(-.528,.064); shape.lineTo(-.399,-.062)
-  shape.lineTo(-.555,-.168); shape.lineTo(0,-.225); shape.closePath()
+  shape.lineTo(-.555,-.168);shape.lineTo(0,-.225);shape.closePath()
   flag.put(new T.ExtrudeGeometry(shape,{depth:.023,bevelEnabled:false}),red,0,0,0)
   flag.box(sun,-.154,-.088,.01,.093,.093,.035,0,pi/4)
-  return {flag:flag.build(port,x,3.152,z),port,starboard}
+  return {flag:flag.build(port,x-.084,3.086,z),port,starboard}
+}
+
+// A front veranda runs out of the recess below the furnace hatch. Its
+// hinged struts support the leading edge while the side wings unfold.
+function makePorch(body:T.Group){
+  const a=new Assembly()
+  for(let n=0;n<7;n++)a.box(n%2?oak:0xdb9151,0,-.408,.183*n,1.489,.09,.174,.012)
+  a.box(timber,0,-.427,-.077,1.599,.14,.092,.015)
+  a.box(brass,0,.008,-.096,1.596,.061,.077)
+  for(let n=-3;n<=3;n++)a.drum(blue,n*.255,-.215,-.082,.027,.416)
+  const deck=a.build(body)
+  const arms=[-1,1].map(s=>{
+    a.box(copper,0,0,0,.108,1,.083)
+    a.box(brass,s*.037,0,0,.054,.758,.088)
+    return {mesh:a.build(body),from:vec(s*.698,-.521,-.636),to:vec(s*.698,-.392,0)}
+  })
+  return (slide:number)=>{
+    deck.position.z=-1.397-.891*slide
+    for(const {mesh,from,to} of arms){to.z=deck.position.z;connect(mesh,from,to)}
+  }
 }
 
 function makeWing(body:T.Group,s:number){
@@ -332,11 +423,11 @@ function makeRotor(body:T.Group){
   return (dt:number,roof:number,g:Journey)=>{
     const c=g.change, landing=c?.from==='fly'
     const position=landing?1-c.progress:c?.to==='fly'?c.progress:g.travel==='fly'?1:0
-    const mast=ease(position,0,.19)
-    const spread=ease(position,.145,.33)
+    const mast=ease(position,0,.142)
+    const spread=ease(position,.145,.254)
     // Extend the telescoping tips once the hub is clear of nearby roofs.
     const span=.58+.42*ease(g.airborne,.25,.9)
-    shaft.scale.y=.16+mast*1.51
+    shaft.scale.y=.16+mast*1.533
     hub.position.y=shaft.position.y+shaft.scale.y
     for(const blade of blades){
       blade.scale.set(.211+(span-.211)*spread,1,.47+.53*spread)
@@ -374,7 +465,7 @@ function makeFloats(body:T.Group,s:number){
     a.box(copper,-s*.377,.409,end*.82,.547,.093,.136,.025,-.41*s)
     a.bead(brass,s*.018,.391,end*.82,.086)
   }
-  a.drum(iron,s*.345,0,.24,.103,.598,.103,'x')
+  a.drum(iron,s*.345,0,1.017,.103,.598,.103,'x')
   const float=a.build(body)
   for(let i=0;i<6;i++){
     const angle=i*pi/3
@@ -384,12 +475,25 @@ function makeFloats(body:T.Group,s:number){
   for(const x of [-.098,.098]) a.put(new T.TorusGeometry(.265,.024,6,24),copper,x,0,0,0,pi/2)
   a.drum(blue,0,0,0,.143,.274,.143,'x')
   a.drum(brass,0,0,0,.085,.363,.085,'x',8)
-  const wheel=a.build(float,s*.544,.039,.24)
-  return (deploy:number,distance:number)=>{
-    float.visible=deploy>0
-    float.scale.setScalar(deploy)
-    float.position.set(s*(.97+.598*deploy),-.21-.526*deploy,0)
+  const wheel=a.build(float,s*.544,.039,1.017)
+  // A hinged cover lifts clear before the pontoon slides out. The piston
+  // keeps the pontoon down while the legs fold up, also in reverse ashore.
+  a.box(blue,s*.047,-.26,0,.105,.544,1.822,.037)
+  for(const z of [-.818,.818])a.box(brass,s*.048,-.22,z,.13,.466,.054)
+  a.drum(copper,0,0,0,.075,1.934,.076,'z')
+  const hatch=a.build(body,s*1.281,.409,0)
+  a.drum(iron,0,0,0,.091,1)
+  a.drum(brass,0,.174,0,.118,.47)
+  const piston=a.build(body),from=vec(s*1.174,.019,-.386),to=vec()
+  return (deploy:number,distance:number,tucked:number)=>{
+    const stroke=ease(deploy,.16,1)
+    hatch.rotation.z=s*ease(deploy,0,.41)*1.035
+    float.visible=piston.visible=stroke>0
+    float.scale.setScalar(stroke)
+    float.position.set(s*(1+.59*stroke),-.21-(.661+1.55*(1-tucked))*stroke,0)
     wheel.rotation.x=-distance*pi/1.1
+    to.copy(float.position);to.y+=.32*stroke;to.z-=.386*stroke
+    connect(piston,from,to)
   }
 }
 
@@ -458,7 +562,7 @@ function localHeight(root:T.Group,x:number,z:number){
   return heightAt(root.position.x+x*cos+z*sin,root.position.z+z*cos-x*sin)-root.position.y
 }
 
-function makeLeg(root:T.Group, body:T.Group, s:number) {
+function makeLeg(root:T.Group, body:T.Group, s:number,t:number) {
   const boot = new Assembly()
   boot.box(iron,0,.066,-.045,.507,.128,.778,.055)
   boot.box(copper,0,.137,-.045,.469,.114,.714,.047)
@@ -467,6 +571,7 @@ function makeLeg(root:T.Group, body:T.Group, s:number) {
   boot.drum(iron,0,.201,0,.134,.486,.134,'x')
   boot.drum(brass,0,.201,0,.082,.517,.082,'x',8)
   const foot=boot.build(root)
+  foot.scale.set(.864,.95,.731)
   const talons=[-1,1].map(end=>{
     const claw=new Assembly()
     claw.drum(blue,0,0,0,.108,.648,.108,'x')
@@ -502,41 +607,81 @@ function makeLeg(root:T.Group, body:T.Group, s:number) {
   shin.drum(blue,0,-.23,0,.133,.139)
   shin.drum(brass,0,-.275,0,.145,.044)
   const lower=shin.build(root)
-  const hip=vec(), heel=vec(), bend=vec(), segment=vec()
-  // The stance foot moves opposite to the hull at exactly the world speed.
-  // The other foot clears the ground, swings forwards, then settles heel first.
-  return (cycle:number,walk:number,fold:number,grip:number,stow:number)=>{
-    const p=(cycle+(s>0?.5:0))%1
-    const swing=p<.5 ? 0 : Math.sin((p-.5)*tau)
-    const z=walk*(p<.5 ? (p-.25)*2.2 : .55-1.1*ease(p,.5,1))+.31*s*grip*(1-walk)
-    const x=s*(.704+.195*fold+.064*walk*swing+.095*grip)
-    const offset=T.MathUtils.clamp(localHeight(root,x,z),-.138-grip,.148+grip)*(1-stow)
+  const hip=vec(),heel=vec(),bend=vec(),segment=vec(),anchor=vec(),local=vec()
+  // One leg at each corner. Spread the rear pair a little farther apart so
+  // that both pairs are visible even in the fixed, north-facing game camera.
+  const track=t<0?.696:1.066,reach=t<0?.952:.958
+  let planted=false,step=-1,soleYaw=0,carry=0
+  const state={foot,planted:false,landed:false}
+  function update(distance:number,walk:number,fold:number,grip:number,stow:number){
+    const beat=distance/2.2+(s*t>0?.5:0)
+    const p=beat%1,cycle=Math.floor(beat)
+    const swing=p<.5?0:Math.sin((p-.5)*tau)
+    const stride=p<.5?(p-.25)*2.2:.55-1.1*ease(p,.5,1)
+    let x=s*(track+.078*walk*swing-.12*grip)
+    let z=t*reach+stride*walk
+    // Keep a supporting foot at its ground contact through small changes of
+    // heading. Release it for a sharp about-face or an unreachable foothold.
+    const support=walk>.02&&p<.5&&fold===0
+    const heading=root.rotation.y,cos=Math.cos(heading),sin=Math.sin(heading)
+    if(support&&planted&&cycle===step){
+      const dx=anchor.x-root.position.x,dz=anchor.z-root.position.z
+      const ax=dx*cos-dz*sin,az=dx*sin+dz*cos
+      if(Math.abs(ax-x)<.306&&Math.abs(az-z)<.565){x=ax;z=az}
+      else planted=false
+    }
+    // A short first step can end farther back than a regular stride. Carry
+    // this difference into the swing, rather than snapping to the start.
+    if(support)carry=z-t*reach-stride*walk
+    else if(p>=.5)z+=carry*walk*(1-ease(p,.5,.81))
+    if(!support)planted=false
+    // On a narrow deck or near a lip, shorten the reach to find support on
+    // this level. A climbing foot instead follows the real slope.
+    if(grip<.05&&!stow){
+      for(let i=0;i<7;i++){
+        const h=localHeight(root,x,z)
+        if(Math.abs(h)<.36&&Math.abs(localHeight(root,x*1.23,z*1.23)-h)<.31)break
+        x*=.81;z*=.81
+      }
+    }
+    state.landed=support&&step!==cycle
+    if(support&&(!planted||step!==cycle)){
+      anchor.set(root.position.x+x*cos+z*sin,0,root.position.z+z*cos-x*sin)
+      soleYaw=heading;planted=true;step=cycle
+    }
+    state.planted=planted
+    const tuck=ease(fold,.06,.98)
+    x=T.MathUtils.lerp(x,s*.706,tuck)
+    z=T.MathUtils.lerp(z,t*.612,tuck)
+    const ground=localHeight(root,x,z)
+    const offset=T.MathUtils.clamp(ground,-.36-1.37*grip,.36+1.37*grip)*(1-stow)
     const lift=(body.position.y-.599)*stow
-    foot.position.set(x,offset+lift+walk*swing*(.328+.064*grip),z)
-    const pitch=grip?Math.atan2(localHeight(root,x,z-.27)-localHeight(root,x,z+.27),.54)*grip:0
-    const roll=grip?Math.atan2(localHeight(root,x+.27,z)-localHeight(root,x-.27,z),.54)*grip:0
-    foot.rotation.set(pitch-swing*walk*Math.cos(p*tau)*.341,0,roll)
+    foot.position.set(x,offset+lift+walk*swing*(.395+.084*grip),z)
+    const pitch=Math.atan2(localHeight(root,x,z-.196)-localHeight(root,x,z+.196),.392)
+    const roll=Math.atan2(localHeight(root,x+.196,z)-localHeight(root,x-.196,z),.392)
+    const angle=.35+.82*grip
+    foot.rotation.set(T.MathUtils.clamp(pitch,-angle,angle)*(1-fold)-swing*walk*Math.cos(p*tau)*.35,
+      planted?soleYaw-heading:0,T.MathUtils.clamp(roll,-angle,angle)*(1-fold),'YXZ')
     for(const part of talons){
       part.visible=grip>0
-      part.scale.set(grip,grip,grip)
-      part.rotation.x=-(1-grip)*pi/2-.47*swing*walk
+      part.scale.setScalar(grip)
+      part.rotation.x=-(1-grip)*pi/2-.57*swing*walk
     }
-    hip.set(s*.702,-.287,-.061).applyMatrix4(body.matrix)
+    hip.set(s*.73,-.366,t*.635).applyMatrix4(body.matrix)
     heel.set(0,.201,0).applyQuaternion(foot.quaternion).add(foot.position)
     segment.subVectors(hip,heel)
-    const flex=Math.sqrt(Math.max(.01,.841*.841-segment.lengthSq()/4))
+    const length=1.117-.144*grip
+    const flex=Math.sqrt(Math.max(.011,length*length-segment.lengthSq()/4))
     segment.normalize()
-    bend.set(s*.637,0,1)
+    bend.set(s*.682,0,t*.94)
     bend.addScaledVector(segment,-bend.dot(segment)).normalize()
     knee.position.lerpVectors(hip,heel,.5).addScaledVector(bend,flex)
-    // Tuck the knee horizontally into the underside recess during the final descent.
-    const tuck=ease(fold,.66,.98)
-    knee.position.y=T.MathUtils.lerp(knee.position.y,.231+offset*.5+lift,tuck)
-    knee.position.x=T.MathUtils.lerp(knee.position.x,s*1.037,tuck)
-    knee.position.z=T.MathUtils.lerp(knee.position.z,.746,tuck)
+    local.set(s*1.013,.245+lift+offset*.48,t*.858)
+    knee.position.lerp(local,tuck)
     connect(upper,knee.position,hip)
     connect(lower,heel,knee.position)
   }
+  return {state,update}
 }
 
 // Emit in world coordinates so a wisp stays behind when the castle turns.
@@ -563,8 +708,8 @@ function makeSteam(scene:T.Scene,body:T.Group) {
     const step=Math.floor(distance/1.1)
     if(delay<=0 || step!==lastStep){
       body.updateWorldMatrix(true,false)
-      emit(1.102,2.412,-.321,1,time)
-      if(step!==lastStep || !moving) emit(.833,2.004,-.716,-1,time)
+      const {x,z,h}=stacks[next%stacks.length]
+      emit(x,h+.072,z,Math.sign(x),time)
       lastStep=step
       delay=moving ? .234 : .674
     }
@@ -607,46 +752,48 @@ function equipment(g:Journey){
 }
 
 export function createCastle(scene:T.Scene){
-  const root = new T.Group()
-  const body = new T.Group()
-  root.add(body)
-  scene.add(root)
-  const {flag,port,starboard}=makeDetails(body)
-  const roof=makeHouse(body)
-  const gears=[cog(body,0,-.169,1.067,.254),cog(body,-.376,-.161,1.069,.151),cog(body,0,-.17,-1.062,.25)]
-  const legs=[makeLeg(root,body,-1),makeLeg(root,body,1)]
+  const root = new T.Group(),body=new T.Group(),houses=new T.Group()
+  root.add(body);body.add(houses);scene.add(root)
+  houses.position.y=.608
+  makeBoiler(body)
+  const {flag,port,starboard}=makeDetails(houses)
+  const roof=makeHouse(houses)
+  const gears=[cog(body,-.159,.015,1.307,.317),cog(body,-.63,-.064,1.217,.215)]
+  const legs=[-1,1].flatMap(t=>[-1,1].map(s=>makeLeg(root,body,s,t)))
   const wings=[makeWing(body,-1),makeWing(body,1)]
-  const steam=makeSteam(scene,starboard)
-  const rotor=makeRotor(body)
+  const porch=makePorch(body)
+  const steam=makeSteam(scene,houses)
+  const rotor=makeRotor(houses)
   const floats=[makeFloats(body,-1),makeFloats(body,1)]
   const wake=makeWake(scene)
   let gait=0, idleSpin=0
   function update(g:Journey,dt:number) {
     const {time,distance,openness}=g,moving=g.mode==='walking'
     const {afloat,tucked,fold,grip}=equipment(g)
+    reflection.value.set(time,afloat)
     const slide=ease(openness,.401,.987)
-    const cycle=(distance/2.2)%1, phase=tau*cycle
+    const phase=tau*(distance/2.2%1)
     const walking=moving&&(g.travel==='walk'||g.travel==='climb')
     gait=T.MathUtils.damp(gait,walking?1:0,walking?13:19,dt)
     const walk=gait*(1-ease(openness,0,.138))
     const sway=Math.sin(phase)*walk
     const bounce=(.5-.5*Math.cos(phase*2))*walk
-    const pitch=grip?Math.atan(localHeight(root,0,-.5)-localHeight(root,0,.5))*grip*.32:0
-    const roll=grip?Math.atan(localHeight(root,.5,0)-localHeight(root,-.5,0))*grip*.32:0
+    const pitch=grip?Math.atan(localHeight(root,0,-.5)-localHeight(root,0,.5))*grip*.555:0
+    const roll=grip?Math.atan(localHeight(root,.5,0)-localHeight(root,-.5,0))*grip*.555:0
     const bob=afloat*.043*Math.sin(time*2.27)+g.airborne*.076*Math.sin(time*2.79)
-    body.position.set(.081*sway,1.848-1.249*fold+.23*tucked-.413*grip+.084*bounce+bob,0)
-    body.rotation.set(pitch+.012*walk*Math.sin(phase*2),.043*walk*Math.cos(phase),roll-.043*sway+.012*afloat*Math.sin(time*1.62))
+    body.position.set(.066*sway,2.573-1.974*fold+.369*tucked-.633*grip+.085*bounce+bob,0)
+    body.rotation.set(pitch+.012*walk*Math.sin(phase*2),.025*walk*Math.cos(phase),roll-.032*sway+.012*afloat*Math.sin(time*1.62))
     body.updateMatrix()
-    for(const leg of legs) leg(cycle,walk,fold,grip,tucked)
-    for(const side of floats) side(afloat,distance)
+    for(const leg of legs)leg.update(distance,walk,fold,grip,tucked)
+    for(const side of floats)side(afloat,distance,tucked)
     wake(g,moving&&g.travel==='swim')
     idleSpin+=dt*(.141+fold*.283)
     const spin=idleSpin+distance*1.814+openness*tau
     gears[0].rotation.z=spin
-    gears[1].rotation.z=-spin*1.666+pi/12
-    gears[2].rotation.z=-spin
-    for(const wing of wings) wing(slide,spin)
-    const outward=.54*ease(openness,.438,.878)
+    gears[1].rotation.z=-spin*1.48+pi/12
+    for(const wing of wings)wing(slide,spin)
+    porch(slide)
+    const outward=.354*ease(openness,.402,.808)
     port.position.x=-outward
     starboard.position.x=outward
     const angle=.779-.438*ease(openness,.541,.956)
@@ -655,7 +802,8 @@ export function createCastle(scene:T.Scene){
     rotor(dt,angle,g)
     flag.rotation.y=.28*Math.sin(time*3.6)+.104*Math.sin(time*6.43)+walk*.539
     flag.rotation.z=.074*Math.cos(time*4.324)
-    steam(time,dt,distance,moving)
+    steam(time,dt,distance,walking)
+    return {afloat,tucked,fold,grip}
   }
-  return {root,update}
+  return {root,update,feet:legs.map(leg=>leg.state)}
 }

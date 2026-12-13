@@ -4,6 +4,7 @@ import {mkdir,writeFile} from 'node:fs/promises'
 import {pathToFileURL} from 'node:url'
 import {resolve} from 'node:path'
 import {verifyTravel} from './travel.mjs'
+import {verifyExpansion} from './expansion.mjs'
 
 const file=pathToFileURL(resolve('哈儿的移动城堡.html')).href
 const dir='output/qa'
@@ -49,10 +50,15 @@ try{
   const seed=async p=>{
     await page.evaluate(p=>sessionStorage.setItem('fixture',JSON.stringify(p)),p)
     await page.reload()
+    assert.equal((await state()).entry,'resume')
+    await click('#continue')
+    await advance(0)
   }
   await page.goto(file)
   assert.deepEqual(faults,[])
   const start=await advance(500)
+  assert.equal(start.entry,'play')
+  assert.equal(start.spots.length,12)
   assert.equal(start.help,true)
   const spots=start.spots
   const go=async i=>{
@@ -94,6 +100,9 @@ try{
   await snap('opening')
   await page.keyboard.up('Space')
   await page.reload()
+  assert.equal((await state()).entry,'resume')
+  await snap('continue')
+  await click('#continue')
   const restored=await state()
   assert.equal(restored.mode,'idle')
   assert.equal(restored.near,0)
@@ -105,8 +114,10 @@ try{
   assert.ok(rect.x+rect.width<=1280)
   await snap('new-card')
   await page.reload()
+  await click('#continue')
   assert.deepEqual((await state()).cards,[0])
-  await page.keyboard.press('Space')
+  assert.equal((await state()).active,0)
+  assert.equal(await page.locator('#earned').isVisible(),false)
   await advance(2100);await advance(4910)
   await snap('spot-0')
   const t=(await state()).elapsed
@@ -136,10 +147,15 @@ try{
   await page.evaluate(()=>{window.nativeSet=Storage.prototype.setItem;Storage.prototype.setItem=()=>{throw new Error('Quota')}})
   await page.keyboard.press('Space')
   assert.equal((await advance(2000)).saveFailed,true)
+  assert.deepEqual((await state()).cards,[2])
+  assert.equal(await page.locator('#warning').isVisible(),true)
+  assert.equal(await page.locator('#earned').isVisible(),true)
+  await advance(420);await snap('muted-retry')
   await page.evaluate(()=>{Storage.prototype.setItem=window.nativeSet})
   await page.keyboard.press('Space')
   assert.equal((await advance(2100)).saveFailed,false)
   await page.reload()
+  await click('#continue')
   assert.deepEqual((await state()).cards,[2])
   await seed({x:-980,z:305,cards:[0,2,77]})
   const bad=await state()
@@ -151,15 +167,37 @@ try{
   await advance(7200)
   await page.keyboard.up('KeyW')
   assert.ok((await state()).player.z < -39)
-  for(let i=1;i<6;i++){
-    await seed({x:spots[i].x,z:spots[i].z,cards:spots.slice(0,i).map((_,n)=>n),yaw:[0,.3,-.8,1.15,0,.32][i]})
+  // Skip the approach between scenes, but carry only cards that the previous
+  // interaction actually wrote to the offline save.
+  for(let i=0;i<spots.length;i++){
+    const cards=i?await page.evaluate(()=>JSON.parse(localStorage.getItem('haer.travel.v1')).cards):[]
+    assert.deepEqual(cards,Array.from({length:i},(_,n)=>n))
+    await seed({version:2,x:spots[i].x,z:spots[i].z,cards,yaw:[0,.3,-.8,1.15,0,.32][i]??-.38})
+    assert.equal((await state()).near,i)
+    if(i>=6)await snap('before-'+i)
     await page.keyboard.press('Space')
     assert.equal((await advance(2000)).active,i)
-    const s=await advance([0,5750,6410,3900,6800,7200][i])
+    assert.equal((await state()).albumPage,i<6?1:2)
+    if(i===11){
+      assert.match((await state()).note,/十二处风景/)
+      assert.equal(await page.locator('#discoveries [data-spot]').count(),12)
+      await advance(390)
+      await snap('last-card')
+    }
+    const s=await advance([0,5750,6410,3900,6800,7200,3840,4900,3840,4410,2200,5350][i])
     assert.equal(s.cards.length,i+1)
     await snap('spot-'+i)
+    assert.equal(await page.locator('#discoveries [data-spot]').count(),i+1)
   }
   await click('#album')
+  assert.equal((await state()).albumPage,2)
+  await snap('full-album-2')
+  await click('.card[data-id="9"]')
+  await page.keyboard.press('Escape')
+  assert.equal((await state()).albumPage,2)
+  assert.equal((await state()).detail,-1)
+  await click('#prev')
+  assert.equal((await state()).albumPage,1)
   await snap('full-album')
   assert.ok(await page.evaluate(()=>{
     const k=document.querySelector('#transform kbd').getBoundingClientRect()
@@ -170,13 +208,19 @@ try{
   await click('#back');await click('#back')
   assert.equal((await state()).album,false)
   await page.reload()
-  assert.equal((await state()).cards.length,6)
+  await click('#continue')
+  assert.equal((await state()).cards.length,12)
+  assert.equal((await state()).active,11)
+  await page.keyboard.press('Space')
+  await advance(2100)
   await page.keyboard.press('Space')
   assert.equal((await advance(2100)).note,'')
+  assert.equal(await page.locator('#earned').isVisible(),false)
   await page.setViewportSize({width:1024,height:768})
   await seed({x:0,z:32,cards:[]})
   await snap('four-three')
   await verifyTravel({page,seed,advance,state,click,snap,go})
+  await verifyExpansion({page,seed,advance,state,click,snap,go})
   assert.deepEqual(faults,[])
   console.log('Offline Chromium checks passed.')
 }finally{await browser.close()}

@@ -8,17 +8,18 @@ const {outputFiles:[bundle]} = await build({
   stdin:{resolveDir:process.cwd(),contents:`
     export {Journey} from './src/game'
     export {start, spots, saveKey} from './src/places'
-    export {canStand,canTravel,landingAt,flightHeight,heightAt,climbBases,summit,beaches,MAIN_ROAD,NORTH_ROAD} from './src/world'
+    export {canStand,canTravel,landingAt,flightHeight,heightAt,climbBases,summit,snowBase,beaches,MAIN_ROAD,NORTH_ROAD} from './src/world'
   `},
   platform:'node',format:'esm',bundle:true,write:false
 })
-const {Journey,start,spots,saveKey,canStand,canTravel,landingAt,flightHeight,heightAt,climbBases,summit,beaches,MAIN_ROAD,NORTH_ROAD} = await import(
+const {Journey,start,spots,saveKey,canStand,canTravel,landingAt,flightHeight,heightAt,climbBases,summit,snowBase,beaches,MAIN_ROAD,NORTH_ROAD} = await import(
   'data:text/javascript;base64,'+Buffer.from(bundle.contents).toString('base64')
 )
 const original=Object.getOwnPropertyDescriptor(globalThis,'localStorage')
-let saved, failWrite, failRead
+let saved, failWrite, failRead, writes
 beforeEach(()=>{
   saved=null
+  writes=0
   failWrite=false
   failRead=false
   Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{
@@ -31,6 +32,7 @@ beforeEach(()=>{
       assert.equal(key,saveKey)
       if(failWrite) throw new Error('quota exceeded')
       saved=data
+      writes++
     }
   }})
 })
@@ -46,9 +48,16 @@ function track(game) {
   game.cue=(name,id)=>cues.push([name,id])
   return name=>cues.filter(([cue])=>cue===name).map(([,id])=>id)
 }
-function at(point,cards=[]) {
-  saved=JSON.stringify({x:point.x,z:point.z,yaw:1.25,cards})
-  return new Journey()
+function resume(){
+  const game=new Journey()
+  assert.equal(game.entry,'resume')
+  game.resume()
+  assert.equal(game.entry,'play')
+  return game
+}
+function at(point,cards=[],extra={}) {
+  saved=JSON.stringify({x:point.x,z:point.z,yaw:1.25,cards,...extra})
+  return resume()
 }
 function go(game,point){
   const target={x:point.x,z:point.z}
@@ -90,7 +99,7 @@ test('A02–A03 键盘斜走等速，按键接管鼠标路线，松开不恢复'
   const stopped=game.pos
   advance(game,1)
   assert.deepEqual(game.pos,stopped)
-  assert.deepEqual(new Journey().pos,stopped)
+  assert.deepEqual(resume().pos,stopped)
 })
 test('A03 同时按住相反方向也不记住鼠标目标',()=>{
   const game=new Journey()
@@ -129,7 +138,7 @@ test('A05 点击湖心或障碍物停止旧路线，仍可绕过树干',()=>{
   assert.equal(game.invalid,null)
 })
 test('A05 出生点和六处风景两两可达，自动绕行不会卡在树旁或码头边缘',()=>{
-  const places=[start,...spots]
+  const places=[start,...spots.slice(0,6)]
   for(const from of places) for(const to of places){
     if(from===to)continue
     go(at(from),to)
@@ -171,7 +180,8 @@ test('B01–B02 变形不排队，不移动，不自动恢复路线，方向键�
   assert.ok(game.z<pos.z)
   assert.equal(game.x,pos.x)
 })
-test('B03 六处提示刚消失时均不触发，刚进入范围就能触发',()=>{
+test('B03 十二处提示刚消失时均不触发，刚进入范围就能触发',()=>{
+  assert.equal(spots.length,12)
   for(const [id,spot] of spots.entries()){
     let edge
     for(let i=0;i<24;i++){
@@ -245,45 +255,63 @@ test('C02 展开中断不发卡，阳台就位即使立刻关游戏也保存新�
   const game=at(spots[0])
   game.toggle()
   advance(game,1.95)
-  const interrupted=new Journey()
+  game.save()
+  const interrupted=resume()
   assert.equal(interrupted.mode,'idle')
   assert.equal(interrupted.cards.size,0)
   assert.deepEqual(interrupted.pos,game.pos)
   toggle(interrupted)
   assert.equal(interrupted.cardTime,interrupted.time)
-  const resumed=new Journey()
+  const resumed=resume()
   assert.deepEqual([...resumed.cards],[0])
-  assert.equal(resumed.mode,'idle')
+  assert.equal(resumed.mode,'viewing')
+  assert.equal(resumed.openness,1)
+  assert.equal(resumed.active,0)
+  assert.ok(resumed.elapsed>0)
   assert.equal(resumed.newCard,-1)
   assert.equal(resumed.yaw,1.25)
   assert.equal(resumed.destination,undefined)
 })
-test('C03 六张齐全仅庆祝一次，重进仍能重复观景',()=>{
-  const game=new Journey(), cues=track(game)
+test('C03 十二张齐全仅庆祝一次，放大后保留所在页，重进仍能重复观景',()=>{
+  let cards=[]
   for(const [id,spot] of spots.entries()){
-    go(game,spot)
+    const game=at(spot,cards,{version:2}),cues=track(game)
     toggle(game)
     assert.equal(game.cards.size,id+1)
+    assert.deepEqual(cues('card'),[id])
+    assert.deepEqual(cues('all'),id===11?[11]:[])
+    game.openAlbum()
+    assert.equal(game.albumPage,id<6?1:2)
+    game.back()
     toggle(game)
+    cards=[...game.cards]
   }
-  assert.deepEqual(cues('card'),[0,1,2,3,4,5])
-  assert.deepEqual(cues('all'),[5])
-  const again=new Journey(), replay=track(again)
+  const again=resume(), replay=track(again)
+  again.openAlbum();again.turnPage(2)
+  again.detail=11;again.turnPage(1);again.back()
+  assert.equal(again.albumPage,2)
+  again.turnPage(1)
+  assert.equal(again.albumPage,1)
+  again.back()
   toggle(again)
-  assert.equal(again.cards.size,6)
-  assert.deepEqual(replay('spot'),[5])
+  assert.equal(again.cards.size,12)
+  assert.deepEqual(replay('spot'),[11])
   assert.deepEqual(replay('all'),[])
   assert.deepEqual(replay('card'),[])
 })
-test('C04 无效位置回到岔路，保留有效卡，忽略重复、越界和损坏记录',()=>{
+test('C04 无效位置回到备用落脚点或岔路，保留有效卡，忽略重复、越界和损坏记录',()=>{
   const game=at({x:62,z:5},[1,5,1,7,-1,1.2,'2',null])
   assert.deepEqual(game.pos,start)
   assert.deepEqual([...game.cards],[1,5])
   go(game,{x:0,z:31})
-  saved='{'
-  assert.deepEqual(new Journey().pos,start)
-  failRead=true
-  assert.equal(new Journey().failed,true)
+  for(const safe of [{...summit,yaw:2},{x:62,z:5,yaw:2}]){
+    const fallback=at({x:0,z:-999},[1,11],{version:2,travel:'swim',open:true,safe})
+    assert.deepEqual(fallback.pos,safe.x===summit.x?summit:start)
+    assert.equal(fallback.yaw,safe.x===summit.x?2:0)
+    assert.match(fallback.message,/不安全/)
+    fallback.save()
+    checkRestore(fallback.pos,fallback.yaw,[1,11])
+  }
 })
 test('C05 写入失败仍可玩，重试保存包含此前尚未写入的卡',()=>{
   const game=at(spots[0],[2])
@@ -291,12 +319,13 @@ test('C05 写入失败仍可玩，重试保存包含此前尚未写入的卡',()
   toggle(game)
   assert.equal(game.failed,true)
   assert.deepEqual([...game.cards],[2,0])
-  assert.deepEqual([...new Journey().cards],[2])
+  assert.deepEqual([...resume().cards],[2])
   toggle(game)
   failWrite=false
   go(game,{x:-5,z:23})
   assert.equal(game.failed,false)
-  const restored=new Journey()
+  assert.ok(game.savedUntil>game.time)
+  const restored=resume()
   assert.deepEqual(restored.pos,game.pos)
   assert.deepEqual([...restored.cards],[2,0])
 })
@@ -311,19 +340,23 @@ function change(game,action,expected=action) {
   assert.equal(game.mode,'idle')
   assert.equal(game.destination,undefined)
 }
-function checkRestore(point,yaw,cards) {
-  const loaded=new Journey()
-  assert.deepEqual(loaded.pos,point)
+function checkRestore(point,yaw,cards,travel='walk',open=false) {
+  const loaded=resume()
+  assert.deepEqual(loaded.pos,{x:point.x,z:point.z})
   assert.equal(loaded.yaw,yaw)
   assert.deepEqual([...loaded.cards],cards)
-  assert.equal(loaded.travel,'walk')
-  assert.equal(loaded.mode,'idle')
-  assert.equal(loaded.openness,0)
+  assert.equal(loaded.travel,travel)
+  assert.equal(loaded.mode,open?'viewing':'idle')
+  assert.equal(loaded.openness,+open)
   assert.equal(loaded.destination,undefined)
+  assert.equal(loaded.change,null)
+  assert.equal(loaded.held.size,0)
+  assert.equal(loaded.album,false)
+  return loaded
 }
 test('A05 不自动换方式，远离山脚和湖边时说明下一步',()=>{
   const g=new Journey()
-  for(const [p,action,phrase] of [[lake,'swim','先到湖边的沙滩吧'],[slope,'climb','先到山脚吧']]){
+  for(const [p,action,phrase] of [[lake,'swim','先到水边的沙滩吧'],[slope,'climb','先到山脚吧']]){
     g.target(spots[0])
     g.target(p)
     assert.deepEqual(g.destination,undefined)
@@ -335,7 +368,15 @@ test('A05 不自动换方式，远离山脚和湖边时说明下一步',()=>{
     assert.equal(g.change,null)
   }
 })
-test('C06 沿两侧连续攀爬，坡面退出恢复最后经过的平地，包含旧档朝向和卡片',()=>{
+test('C06 两版旧档分别保留两张和六张卡，走进雪山区后可保存新增卡',()=>{
+  for(const ids of [[1,2],[0,1,2,3,4,5]]){
+    const g=at(spots[4],ids)
+    checkRestore(spots[4],1.25,ids)
+    go(g,spots[6]);toggle(g)
+    checkRestore(spots[6],g.yaw,[...ids,6],'walk',true)
+  }
+})
+test('C06、C09 沿两侧连续攀爬，坡面退出原地恢复，备用落脚点保留最后经过的平地',()=>{
   const g=at(climbBases[0],[2,4])
   checkRestore(climbBases[0],1.25,[2,4])
   g.press('Digit2')
@@ -344,30 +385,203 @@ test('C06 沿两侧连续攀爬，坡面退出恢复最后经过的平地，包�
   advance(g,.6)
   g.press('ArrowLeft')
   advance(g,5);g.save()
-  const foot=new Journey()
+  const foot=JSON.parse(saved).safe
   assert.ok(foot.x<climbBases[0].x&&foot.x>-22)
   assert.ok(foot.yaw>1.5)
-  checkRestore(foot.pos,foot.yaw,[2,4])
+  checkRestore(g.pos,g.yaw,[2,4],'climb')
   advance(g,15);g.save()
-  const top=new Journey()
+  const top=JSON.parse(saved).safe
   assert.ok(g.x<-49&&top.x<-44&&top.x>-45)
-  checkRestore(top.pos,top.yaw,[2,4])
+  checkRestore(g.pos,g.yaw,[2,4],'climb')
 })
-test('C07 山顶起飞、降至湖心和上岸过程中断，双脚站稳才更换存档位置',()=>{
+test('C07 山顶起飞、降至湖心和上岸过程中断，原地恢复，四脚站稳才更新备用位置',()=>{
   const g=at(summit,[0,5])
   change(g,'fly')
   go(g,lake)
-  checkRestore(summit,1.25,[0,5])
+  checkRestore(lake,g.yaw,[0,5],'fly')
   change(g,'fly','swim')
-  toggle(g);g.save()
-  checkRestore(summit,1.25,[0,5])
+  checkRestore(lake,g.yaw,[0,5],'swim')
+  toggle(g)
+  checkRestore(lake,g.yaw,[0,5],'swim',true)
+  assert.deepEqual(JSON.parse(saved).safe,{...summit,yaw:1.25})
   toggle(g)
   go(g,beaches[1].water)
+  const before=g.yaw
   g.switchTravel('walk')
   advance(g,1.8);g.save()
-  checkRestore(summit,1.25,[0,5])
+  checkRestore(beaches[1].water,before,[0,5],'swim')
   advance(g,.3)
   checkRestore(beaches[1].land,g.yaw,[0,5])
+  assert.deepEqual(JSON.parse(saved).safe,{...beaches[1].land,yaw:g.yaw})
+})
+test('C08 每五秒和关键动作保存，入口暂停且不写，静止时成功提示消失',()=>{
+  const g=new Journey()
+  assert.equal(g.entry,'play')
+  g.target(spots[1]);advance(g,4.9)
+  assert.equal(writes,0)
+  advance(g,.1)
+  assert.equal(writes,1)
+  assert.equal(JSON.parse(saved).x,g.x)
+  assert.ok(g.savedUntil>g.time)
+  advance(g,5)
+  assert.equal(writes,2)
+  assert.equal(JSON.parse(saved).x,g.x)
+  advance(g,.2);g.halt()
+  assert.equal(writes,3)
+  assert.equal(JSON.parse(saved).x,g.x)
+  advance(g,6)
+  assert.ok(g.savedUntil<g.time)
+  const oldWrites=writes
+  const waiting=new Journey()
+  waiting.press('ArrowRight');waiting.toggle();waiting.openAlbum();waiting.switchTravel('fly')
+  waiting.target(spots[2]);advance(waiting,12)
+  waiting.save()
+  assert.equal(waiting.time,0)
+  assert.equal(waiting.album,false)
+  assert.equal(waiting.change,null)
+  assert.equal(waiting.destination,undefined)
+  assert.equal(writes,oldWrites)
+  waiting.resume();advance(waiting,1)
+  assert.deepEqual(waiting.pos,g.pos)
+  const startGame=at(start)
+  startGame.switchTravel('fly')
+  assert.equal(writes,oldWrites+1)
+  advance(startGame,2.5)
+  assert.equal(writes,oldWrites+2)
+  checkRestore(start,startGame.yaw,[],'fly')
+})
+test('C09 步行、雪山半坡、海面和飞行中断后原地待命，高度和朝向一致，水上也可保持展开',()=>{
+  for(const [from,mode,to] of [
+    [start,'walk',spots[1]],[snowBase,'climb',spots[7]],
+    [beaches[2].land,'swim',beaches[3].water],[start,'fly',summit]
+  ]){
+    const game=at(from,[0,3])
+    if(mode!=='walk')change(game,mode)
+    game.target(to);advance(game,6.25)
+    assert.ok(game.destination)
+    if(mode==='climb')assert.ok(!canStand(game.x,game.z))
+    game.save()
+    const restored=checkRestore(game.pos,game.yaw,[0,3],mode)
+    assert.equal(JSON.parse(saved).y,game.baseY)
+    assert.equal(restored.baseY,game.baseY)
+    advance(restored,.5)
+    assert.deepEqual(restored.pos,game.pos)
+    if(mode==='swim'){
+      toggle(restored)
+      const floating=checkRestore(restored.pos,restored.yaw,[0,3],'swim',true)
+      assert.equal(floating.active,-1)
+      toggle(floating)
+      go(floating,to)
+      continue
+    }
+    go(restored,to)
+    if(mode==='climb'){
+      assert.equal(restored.hint,7)
+      toggle(restored)
+      const top=checkRestore(restored.pos,restored.yaw,[0,3,7],'climb',true)
+      assert.equal(top.active,7)
+      toggle(top);go(top,snowBase)
+    }
+  }
+})
+test('C10 起飞、降落、下水、收拢时只保存动作前的稳定状态，包括换岸转身前的方向',()=>{
+  const g=at(beaches[0].land)
+  function interrupt(action){
+    const before={...g.pos,yaw:g.yaw,y:g.baseY,travel:g.travel,open:g.openness===1,active:g.active,cards:[...g.cards]}
+    action()
+    advance(g,1.2)
+    assert.ok(g.busy)
+    g.save()
+    const loaded=checkRestore(before,before.yaw,before.cards,before.travel,before.open)
+    assert.equal(loaded.active,before.active)
+    assert.equal(loaded.baseY,before.y)
+    assert.equal(loaded.newCard,-1)
+    advance(g,1.3)
+  }
+  toggle(g)
+  interrupt(()=>g.toggle())
+  interrupt(()=>g.switchTravel('swim'))
+  go(g,lake)
+  interrupt(()=>g.switchTravel('fly'))
+  interrupt(()=>g.switchTravel('fly'))
+  assert.equal(g.travel,'swim')
+})
+test('C11 只读损坏档，临时游玩不覆盖，重试可继续，异常中断退到最后一次成功保存',()=>{
+  for(const bad of ['{','null','[]','{}','']){
+    saved=bad
+    const unreadable=new Journey()
+    assert.equal(unreadable.entry,'error')
+    unreadable.retry();unreadable.save()
+    assert.equal(unreadable.entry,'error')
+    unreadable.temporary();go(unreadable,spots[0]);toggle(unreadable)
+    assert.equal(unreadable.cards.size,1)
+    unreadable.save()
+    assert.equal(saved,bad)
+  }
+  assert.equal(writes,0)
+  saved=JSON.stringify({...start,version:2,yaw:'bad',travel:'?',cards:[0,10,10,12,null]})
+  failRead=true
+  const game=new Journey()
+  assert.equal(game.entry,'error')
+  failRead=false;game.retry()
+  assert.equal(game.entry,'resume')
+  game.resume()
+  assert.equal(game.yaw,0)
+  assert.deepEqual([...game.cards],[0,10])
+  game.target(spots[1]);advance(game,5)
+  const snapshot=game.pos
+  failWrite=true;advance(game,6)
+  assert.equal(game.failed,true)
+  assert.notDeepEqual(game.pos,snapshot)
+  const interrupted=resume()
+  assert.deepEqual(interrupted.pos,snapshot)
+  assert.deepEqual([...interrupted.cards],[0,10])
+})
+test('C12 先保存第十二张和展开姿态，再飞卡与庆祝，续玩时没有重播',()=>{
+  const full=spots.map((_,i)=>i)
+  const game=at(spots[11],full.slice(0,11),{version:2})
+  const cues=[]
+  game.cue=(name)=>{
+    if(name==='all'||name==='card'){
+      assert.deepEqual(JSON.parse(saved).cards,full)
+      assert.equal(JSON.parse(saved).open,true)
+      cues.push(name)
+    }
+  }
+  toggle(game)
+  assert.deepEqual(cues,['card','all'])
+  assert.equal(game.message,'十二处风景，都带回家啦')
+  assert.equal(game.cardTime,game.time)
+  const again=checkRestore(spots[11],game.yaw,full,'walk',true)
+  assert.equal(again.newCard,-1)
+  assert.equal(again.message,'')
+  const replay=track(again)
+  toggle(again);toggle(again)
+  assert.deepEqual(replay('card'),[])
+  assert.deepEqual(replay('all'),[])
+  assert.equal(again.active,11)
+})
+test('C05、C12 最后一张写入失败时先标记待重试，恢复写入后不重复庆祝',()=>{
+  const full=spots.map((_,i)=>i)
+  const game=at(spots[11],full.slice(0,11),{version:2})
+  const events=[]
+  game.cue=name=>{
+    if(name==='card'||name==='all'){
+      assert.equal(game.failed,true)
+      assert.equal(game.cards.size,12)
+      assert.equal(JSON.parse(saved).cards.length,11)
+      events.push(name)
+    }
+  }
+  failWrite=true
+  toggle(game)
+  failWrite=false
+  advance(game,3.1)
+  assert.equal(game.failed,false)
+  assert.deepEqual(events,['card','all'])
+  const restored=checkRestore(spots[11],game.yaw,full,'walk',true)
+  assert.equal(restored.newCard,-1)
+  assert.equal(restored.message,'')
 })
 test('D01 两侧山脚都能爬上平台再下山，坡上不能开阳台、起飞或收爪',()=>{
   for(const [i,base] of climbBases.entries()){
@@ -397,7 +611,7 @@ test('D01 两侧山脚都能爬上平台再下山，坡上不能开阳台、起�
   }
 })
 test('D02 双向渡湖，不能穿桥或码头；湖面收拢仍浮在原地，不触发风景',()=>{
-  for(const [i,b] of beaches.entries()){
+  for(const [i,b] of beaches.slice(0,2).entries()){
     const g=at(b.land),cues=track(g)
     change(g,'swim')
     assert.deepEqual(g.pos,b.water)
@@ -512,13 +726,13 @@ test('E02 飞越风车不提示，落地开阳台才收卡，重进后仍只一�
   change(g,'fly','walk')
   assert.equal(g.hint,0)
   toggle(g);toggle(g);toggle(g)
-  checkRestore(g.pos,g.yaw,[0])
+  checkRestore(g.pos,g.yaw,[0],'walk',true)
 })
 test('D01–D04 各种方式遇到边界都能停下、反向离开',()=>{
   for(const [from,mode] of [[start,'walk'],[climbBases[0],'climb'],[beaches[0].land,'swim'],[start,'fly']]){
     const g=at(from)
     if(mode!=='walk')change(g,mode)
-    g.press('ArrowLeft');advance(g,100)
+    g.press('ArrowLeft');advance(g,230)
     const edge=g.pos
     assert.ok(canTravel(mode,g.x,g.z))
     advance(g,.5);g.release('ArrowLeft')

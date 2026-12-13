@@ -1,6 +1,7 @@
-import {near, start, spots, saveKey, smooth, type Point} from './places'
-import {canStand, canTravel, flightHeight, heightAt, isMountain, isWater, landingAt, nearBank, shoreTransfer, type Travel} from './world'
+import {areas, near, regions, start, spots, saveKey, smooth, type Point} from './places'
+import {canStand, canTravel, flightHeight, heightAt, isMountain, isWater, landingAt, nearBank, shoreTransfer, surface, type Travel} from './world'
 import {route} from './nav'
+import {readTrip,type Trip} from './save'
 
 // Travel equipment is independent of the balcony. During a change the old
 // equipment stays selected until the new one can support the castle.
@@ -17,6 +18,7 @@ export const travelKeys:Record<string,Travel>={
 }
 const speeds={walk:1.75,climb:1.55,swim:3.8,fly:7.5}
 export class Journey {
+  entry:'play'|'resume'|'error'|'temporary'='play'
   mode:Mode='idle'
   travel:Travel='walk'
   change:Change|null=null
@@ -25,16 +27,29 @@ export class Journey {
   private byBank=false
   path:Point[]=[]
   time=0;distance=0;openness=0;elapsed=0
-  locked=-1;album=false;detail=-1;cards=new Set<number>()
+  locked=-1;album=false;albumPage=1;detail=-1;cards=new Set<number>()
   failed=false;help=true;message='';messageUntil=0
+  private stable?:Trip
+  private previous=''
+  private nextSave=5
+  savedUntil=0
   newCard=-1;cardTime=0;invalid:(Point & {until:number})|null=null
   held=new Set<string>();blocked=new Set<string>()
   cue:(c:Cue,spot:number)=>void=()=>{}
   get pos(){return {x:this.x,z:this.z}}
+  get region(){
+    const blend=regions(this.x,this.z)
+    return areas[blend.indexOf(Math.max(...blend))]
+  }
   get speed(){return speeds[this.travel]}
-  get canMove(){return !this.change&&(this.mode==='idle'||this.mode==='walking')}
+  get waiting(){return this.entry==='resume'||this.entry==='error'}
+  get canMove(){return !this.waiting&&!this.album&&!this.change&&(this.mode==='idle'||this.mode==='walking')}
   get active(){return this.mode==='viewing'?this.locked:-1}
-  get hint(){return this.canMove&&this.travel==='walk'?near(this.x,this.z):-1}
+  get hint(){return this.canMove?this.scenery():-1}
+  private scenery(){
+    if(this.travel==='walk'||this.travel==='climb'&&canStand(this.x,this.z))return near(this.x,this.z)
+    return -1
+  }
   get busy(){return !!this.change||this.mode==='opening'||this.mode==='closing'}
   get destination(){return this.path.at(-1)}
   get landing(){return landingAt(this.x,this.z)}
@@ -59,29 +74,51 @@ export class Journey {
     if(this.travel==='climb'&&!canStand(this.x,this.z))return '爬到平地再打开阳台吧'
     return ''
   }
-  constructor(){
-    let raw
-    try{raw=localStorage.getItem(saveKey)}catch{this.failed=true}
-    if(!raw)return
-    try{
-      const d=JSON.parse(raw)
-      if(Array.isArray(d.cards))for(const i of d.cards)if(Number.isInteger(i)&&spots[i])this.cards.add(i)
-      if(Number.isFinite(d.x)&&Number.isFinite(d.z)&&canStand(d.x,d.z)){
-        this.x=d.x;this.z=d.z
-        if(Number.isFinite(d.yaw))this.yaw=d.yaw
-        this.safe={...this.pos,yaw:this.yaw}
+  constructor(){this.load()}
+  private load(){
+    const trip=readTrip()
+    if(trip==='error'){this.entry='error';return}
+    this.entry=trip?'resume':'play'
+    if(trip){
+      this.x=trip.x;this.z=trip.z;this.yaw=trip.yaw
+      this.safe=trip.safe;this.travel=trip.travel;this.help=trip.help
+      this.cards=trip.cards
+      if(trip.open){
+        this.mode='viewing';this.openness=1
+        const id=this.scenery()
+        this.locked=this.cards.has(id)?id:-1
+        this.elapsed=12 // show the settled vista, never replay the entrance or reward
       }
-      this.help=d.moved!==true&&!this.cards.size
-    }catch{/* A truncated JSON file starts a fresh trip. */}
+      if(trip.reason)this.notify(trip.reason,4)
+    }
+    this.previous=JSON.stringify(this.snapshot())
   }
-  save(){
-    if(!this.change&&(this.travel==='walk'||this.travel==='climb')&&canStand(this.x,this.z)){
+  retry(){if(this.entry==='error')this.load()}
+  temporary(){if(this.entry==='error')this.entry='temporary'}
+  resume(){
+    if(this.entry!=='resume')return
+    this.entry='play'
+    if(this.active>=0)this.cue('spot',this.active)
+  }
+  private snapshot():Trip{
+    if((this.travel==='walk'||this.travel==='climb')&&canStand(this.x,this.z)){
       this.safe={...this.pos,yaw:this.yaw}
     }
+    return {version:2,...this.pos,y:this.baseY,yaw:this.yaw,travel:this.travel,open:this.mode==='viewing',
+      safe:this.safe,cards:[...this.cards],moved:!this.help}
+  }
+  save(){
+    if(this.entry!=='play')return
+    // Every transition takes its snapshot before the first frame. Even a
+    // lifecycle event halfway across a beach must write that exact pose.
+    if(!this.busy)this.stable=this.snapshot()
+    if(!this.stable)return
+    const data=JSON.stringify(this.stable)
     try{
-      localStorage.setItem(saveKey,JSON.stringify({...this.safe,cards:[...this.cards],moved:!this.help}))
-      this.failed=false
-    }catch{this.failed=true}
+      localStorage.setItem(saveKey,data)
+      if(this.failed||data!==this.previous)this.savedUntil=this.time+1.65
+      this.previous=data;this.failed=false
+    }catch{this.failed=true;this.savedUntil=0}
   }
   notify(text:string,seconds=1.6){this.message=text;this.messageUntil=this.time+seconds}
   resetKeys(){this.held.clear();this.blocked.clear()}
@@ -91,8 +128,12 @@ export class Journey {
     if(this.mode==='walking'||saveAtRest){this.mode='idle';this.save()}
   }
   openAlbum(){
-    if(this.busy||this.album)return
+    if(this.waiting||this.busy||this.album)return
     this.halt();this.ignoreHeld();this.album=true;this.detail=-1;this.cue('page',-1)
+  }
+  turnPage(page:number){
+    if(!this.album||this.detail!==-1||page===this.albumPage||!(page===1||page===2))return
+    this.albumPage=page;this.cue('page',-1)
   }
   back(){
     if(!this.album)return
@@ -118,7 +159,7 @@ export class Journey {
       return nearBank(this.x,this.z)?'沿岸找一找浅色沙滩':'先游到岸边'
     }
     if(action==='climb')return canTravel('climb',this.x,this.z)?'':'先到山脚吧'
-    return shoreTransfer(this.travel,this.x,this.z)?'':'先到湖边的沙滩吧'
+    return shoreTransfer(this.travel,this.x,this.z)?'':'先到水边的沙滩吧'
   }
   switchTravel(action:Travel){
     if(!this.requestMove())return
@@ -155,18 +196,18 @@ export class Journey {
     if(this.hint>=0)this.cue('hint',this.hint)
   }
   toggle(){
-    if(this.album||this.busy)return
+    if(this.waiting||this.album||this.busy)return
     this.invalid=null;this.ignoreHeld();this.messageUntil=0
     if(this.canMove){
       this.halt(true)
       if(this.balconyReason){this.notify(this.balconyReason);return}
       this.locked=this.hint;this.mode='opening';this.cue('open',-1)
     }else{
-      this.mode='closing';this.locked=-1;this.cue('close',-1)
+      this.save();this.mode='closing';this.locked=-1;this.cue('close',-1)
     }
   }
   requestMove(){
-    if(this.album||this.busy)return false
+    if(this.waiting||this.album||this.busy)return false
     if(this.mode==='viewing'){this.notify('先收起阳台，再出发');return false}
     return true
   }
@@ -178,7 +219,7 @@ export class Journey {
     return [dx,dz]
   }
   press(k:string){
-    if(this.held.has(k))return
+    if(this.waiting||this.held.has(k))return
     this.held.add(k)
     if(k==='Space'){this.toggle();return}
     if(travelKeys[k]){this.switchTravel(travelKeys[k]);return}
@@ -198,14 +239,23 @@ export class Journey {
     if(!this.path.length){
       this.halt();this.invalid={...p,until:this.time+.86}
       if(this.travel==='walk'){
-        if(isWater(p.x,p.z))this.notify('先在岸边的沙滩选游泳吧')
+        const from=surface('walk',this.x,this.z),to=surface('walk',p.x,p.z)
+        if(from!==to&&(to==='cloud'||from==='cloud'))this.notify('选起飞，飞到对面吧')
+        else if(isWater(p.x,p.z)||from!==to&&(from==='island'||to==='island'))this.notify('先在岸边的沙滩选游泳吧')
         else if(isMountain(p.x,p.z))this.notify('先在山脚选爬山吧')
       }else if(this.travel==='swim')this.notify('沿岸找一找浅色沙滩')
     }
   }
   tick(dt:number){
-    if(this.album)return
+    if(this.waiting||this.album)return
     this.time+=dt
+    this.advance(dt)
+    if(this.time+1e-7>=this.nextSave){
+      this.save()
+      this.nextSave+=5
+    }
+  }
+  private advance(dt:number){
     if(this.invalid&&this.time>=this.invalid.until)this.invalid=null
     if(this.change){this.advanceChange(this.change,dt);return}
     if(this.mode==='opening'){
@@ -216,14 +266,14 @@ export class Journey {
         this.mode='viewing';this.openness=1;this.elapsed=0
         this.cue('lock',-1)
         const id=this.locked
-        if(id>=0){
-          this.cue('spot',id)
-          if(!this.cards.has(id)){
-            this.cards.add(id);this.save()
-            this.newCard=id;this.cardTime=this.time
-            this.cue('card',id)
-            if(this.cards.size===6){this.cue('all',id);this.notify('六处风景，都带回家啦',3.6)}
-          }
+        const earned=id>=0&&!this.cards.has(id)
+        if(earned)this.cards.add(id)
+        this.save()
+        if(id>=0)this.cue('spot',id)
+        if(earned){
+          this.newCard=id;this.cardTime=this.time;this.albumPage=id<6?1:2
+          this.cue('card',id)
+          if(this.cards.size===spots.length){this.cue('all',id);this.notify('十二处风景，都带回家啦',3.6)}
         }
       }
       return

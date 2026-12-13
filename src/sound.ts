@@ -1,7 +1,7 @@
 import type {Cue, Journey} from './game'
 import {regions} from './places'
 
-// A continuous score. Phrases share one playhead across the three landscapes.
+// A continuous score. Phrases share one playhead across all six landscapes.
 const melody=[76,79,83,0,81,79,76,0,74,76,79,0,71,0,0,0,
   72,76,79,83,86,83,79,0,81,79,74,76,0,0,0,0,
   79,83,86,0,88,86,83,0,81,78,76,0,74,0,0,0,
@@ -21,6 +21,7 @@ export class Sound {
   private motor!:OscillatorNode
   private beds:GainNode[]=[]
   private beat=0;private next=0;private chirp=5;private lastLocal=-1;private localNext=0
+  private snow=0
   unlock(){
     if(this.muted||!window.AudioContext)return
     if(this.ctx){if(this.ctx.state==='suspended')this.ctx.resume().catch(()=>{});return}
@@ -34,7 +35,7 @@ export class Sound {
       this.buffer=c.createBuffer(1,c.sampleRate*3,c.sampleRate)
       const a=this.buffer.getChannelData(0)
       for(let i=0;i<a.length;i++)a[i]=Math.random()*2-1
-      for(const [i,freq] of [460,1600,3350,115].entries()){
+      for(const [i,freq] of [460,1600,3350,115,740,910,240].entries()){
         const filter=c.createBiquadFilter(),g=c.createGain(),source=c.createBufferSource()
         source.buffer=this.buffer;source.loop=true;source.playbackRate.value=.77+i*.23
         filter.type='bandpass';filter.frequency.value=freq;filter.Q.value=i===3?6:.65
@@ -80,6 +81,7 @@ export class Sound {
     switch(cue){
       case 'step':case 'land':
         this.tone(115,.28,.29,0,45);this.air(560,.2,.37)
+        if(this.snow>.01){this.air(2600,.32,.47*this.snow);this.air(4550,.16,.23*this.snow,.095)}
         this.tone(410,.1,.067,.048,275,'triangle');break
       case 'steam':this.air(2900,.52,.128,.06);break
       case 'claws':case 'rotor':
@@ -126,8 +128,11 @@ export class Sound {
     this.blades.frequency.setTargetAtTime(2+12*spin,t,.045)
     this.motor.frequency.setTargetAtTime(47+57*spin,t,.045)
     this.rotor.gain.setTargetAtTime(spin*(g.mode==='walking'?.29:.21),t,.075)
-    const [meadow,lake,forest]=regions(g.x,g.z)
-    const vols=[meadow*(.078+.025*Math.sin(s)),lake*(.082+.043*Math.sin(1.8*s)),forest*(.034+.016*Math.cos(s)),.04]
+    const [meadow,lake,forest,snow,sea,canyon]=regions(g.x,g.z)
+    this.snow=snow
+    const vols=[meadow*(.078+.025*Math.sin(s)),lake*(.082+.043*Math.sin(1.8*s)),forest*(.034+.016*Math.cos(s)),.04,
+      snow*(.06+.029*Math.sin(.53*s)),sea*(.056+.166*(.5+.5*Math.sin(1.26*s))**3),
+      canyon*(.18+.073*Math.sin(.9*s)*Math.cos(.31*s))]
     this.beds.forEach((b,i)=>b.gain.setTargetAtTime(vols[i],t,.25))
     if(s>=this.next){
       const i=this.beat%melody.length,n=melody[i]
@@ -147,10 +152,28 @@ export class Sound {
     }
     if(g.active===this.lastLocal&&g.active!==-1&&g.elapsed>=this.localNext){
       const u=g.elapsed
+      if(g.active===10){
+        // Use game time for each echo, so pausing the album also pauses
+        // the response. Do not sound the whistle again on a restored view.
+        const at=this.localNext
+        this.localNext=at===0?.85:at===.85?1.65:Infinity
+        if(u-at<.3){
+          const gain=at===0?1:at===.85?.61:.36
+          this.tone(495,.79,.18*gain,0,531)
+          this.tone(745,.72,.076*gain,.044,794)
+          this.air(1670,.6,.16*gain)
+        }
+        return
+      }
       switch(g.active){
         case 0:this.air(580,.91,.21);this.tone(186,.64,.06,0,144,'triangle');break
         case 1:case 3:for(let j=0;j<3;j++)this.air(1330,.3,g.active===1?.095:.21,.21*j);break
         case 2:this.tone(360+Math.random()*250,.16,.058,0,920);this.air(2200,.3,.105);break
+        case 6:if(u<2.5)this.air(3900,.51,.16);else this.tone(988,.86,.036,0,1320);break
+        case 7:this.tone(hz([79,83,86,88,91][Math.floor(u*2.1)%5]),2.3,.054);break
+        case 8:this.air(1480,.38,.19);this.tone(1090,.28,.04,.08,670);break
+        case 9:this.tone(680,.12,.053,0,1150);this.air(2600,.12,.085,.17);break
+        case 11:this.tone(hz([67,71,74,79][Math.floor(u*1.7)%4]),2.9,.047);break
         default:this.tone(hz([76,79,83,86,91,88][Math.floor(u*1.86)%6]),1.6,.052)
       }
       this.localNext=u+(u<5?.55:1.9)+Math.random()*.4

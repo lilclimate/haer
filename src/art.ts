@@ -1,6 +1,7 @@
 // All icons and postcard prints are drawn locally. Reuse the same visual motif
 // on the map hint, album slot and full-size card.
 import {spots} from './places'
+import {newMotifs,newPrint} from './newPrints'
 const range=(count:number,fn:(i:number)=>string)=>Array.from({length:count},(_,i)=>fn(i)).join('')
 const svg=(art:string,view='0 0 64 64')=>`<svg aria-hidden="true" viewBox="${view}" xmlns="http://www.w3.org/2000/svg">${art}</svg>`
 const group=(x:number,y:number,s:number,content:string,r=0)=>`<g transform="translate(${x} ${y}) rotate(${r}) scale(${s})">${content}</g>`
@@ -12,7 +13,7 @@ const flower=`<g transform="translate(32 32)">${range(5,i=>`<ellipse transform="
 const light=`<g transform="rotate(28 32 32)" stroke="#6e4b31" stroke-width="2"><path d="M32 31Q3-2 9 29Q14 42 32 31Q60-1 55 28Q53 42 32 31" fill="#d7f4e9"/><rect x="23" y="15" width="18" height="37" rx="9" fill="#5d4b31"/><circle cx="32" cy="44" r="12" fill="#ffe561"/><path d="M18 6Q25 6 30 19M44 6Q37 6 35 18M17 46l-7 3M47 44l8 3M32 59v5" fill="none"/></g>`
 const pine=`<path d="M-3 0V-22H3V0" fill="#794230"/><path d="M0-72L-15-40H-9L-22-20H-15L-28-5H28L15-20H22L9-40H15Z" fill="currentColor"/>`
 const sprig=`<path d="M9 55Q29 33 55 12M19 45Q7 17 24 12Q33 22 19 45M24 42Q44 20 55 35Q50 49 24 42M36 25Q36 6 53 6Q58 22 36 25" stroke="#396447" fill="#76a856" stroke-width="3"/>`
-export const motifs=[mill,butterfly,fish,bird,flower,light]
+export const motifs=[mill,butterfly,fish,bird,flower,light,...newMotifs]
 export const icon=(n:number)=>svg(motifs[n])
 const badge=(body:string)=>svg(`<g stroke="#674025" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">${body}</g>`)
 export const travelIcons={
@@ -42,6 +43,7 @@ export const travelIcons={
     </g>`)
 }
 export const icons={
+  prev:svg('<path d="M42 12L22 32L42 52" fill="none" stroke="#694731" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>'),
   leaf:svg(sprig),
   album:svg(`<g transform="rotate(-10 32 32)" stroke-linejoin="round" stroke-width="2.4" stroke="#693822"><rect x="8" y="11" width="46" height="48" rx="6" fill="#945032"/><rect x="10" y="9" width="43" height="46" rx="5" fill="#fff1cc"/><path d="M15 6H54V50H15Q8 50 8 56V13Q8 6 15 6" fill="#be5b32"/><path d="M17 6V50"/><rect x="22" y="13" width="27" height="28" rx="1" fill="#fff5cd" stroke="#f1ae54"/><path d="M24 15H47V35H24" fill="#78ced1" stroke="none"/><path d="M24 30L32 22L39 29L44 26L47 30V35H24" stroke="none" fill="#508f68"/><circle cx="40" cy="20" r="3" fill="#ffe26e" stroke="none"/><path d="M38 51V62L43 58L47 62V51" stroke="#855120" fill="#ebb131"/></g>`),
   audio:(mute:boolean)=>svg(`<g stroke="#66452e" stroke-width="4.6" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M7 24H17L31 13V51L17 40H7Z" fill="#81573b"/>${mute?'<path d="M42 24L56 40M42 40L56 24"/>':'<path d="M41 22Q50 32 41 42M49 14Q65 32 49 50"/>'}</g>`),
@@ -52,6 +54,7 @@ export const icons={
 const wave=(x:number,y:number,w:number)=>`<path d="M${x} ${y}q${w/4} 4 ${w} 0" fill="none" stroke="white" stroke-width="2" opacity=".56"/>`
 const lum=(x:number,y:number,r:number)=>`<circle cx="${x}" cy="${y}" r="${r*3}" fill="#faff8a" opacity=".11"/><circle cx="${x}" cy="${y}" r="${r}" fill="#fffb9f"/>`
 function print(i:number){
+  if(i>=6)return svg(newPrint(i),'0 0 480 320')
   const water=i===2||i===3,night=i===5
   const sky=['#7bcfd9','#ffc689','#58c9e6','#74bce1','#e6af9b','#11354e'][i]
   const ground=water?'#2a9cbc':night?'#10454e':i===4?'#518c64':'#87b743'
