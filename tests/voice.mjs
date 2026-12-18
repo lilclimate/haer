@@ -4,6 +4,7 @@ import {readFileSync,mkdirSync} from 'node:fs'
 import {createHash} from 'node:crypto'
 const file=new URL('../哈儿的移动城堡.html',import.meta.url).href
 const clips=JSON.parse(readFileSync('src/voices.json'))
+for(const key of ['已保存','这次旅行还没保存好'])assert.ok(!Object.hasOwn(clips,key))
 const ids={}
 for(const [key,pair] of Object.entries(clips))for(const lang of ['zh','en']){
   const hash=createHash('sha256').update(Buffer.from(pair[lang],'base64')).digest('hex')
@@ -105,9 +106,41 @@ async function suite(lang){
   await p.goto(file)
   await press('Shift')
   await hear('用方向键移动，或点击目的地')
-  await click('gear');await click('lang-'+other);await click('close-settings')
+  await seed(spot)
+  await p.evaluate(()=>{
+    const write=Storage.prototype.setItem
+    Storage.prototype.setItem=function(key,value){
+      if(window.blockSave&&key==='haer.travel.v1')throw new Error('Write blocked')
+      return write.call(this,key,value)
+    }
+  })
+  async function feedback(failed,from,to){
+    const selector=failed?'#warning':'#saved'
+    const labels=failed?{zh:'这次旅行还没保存好',en:'Couldn’t save this trip'}:{zh:'✓ 已保存',en:'✓ Saved'}
+    assert.equal(await p.isVisible(selector),true)
+    assert.equal(await p.textContent(selector),labels[from])
+    await click('gear');await click('lang-'+to);await click('close-settings')
+    assert.equal(await p.textContent(selector),labels[to])
+  }
+  const reward='阳台打开啦，收到一张新明信片'
   await press('Space');await tick(2200)
-  await hear('已保存',other)
+  await hear(reward)
+  await clear()
+  await feedback(false,lang,other)
+  await hear(reward,other)
+  // Force a failed periodic save and a successful retry during the same reward.
+  await p.evaluate(()=>window.blockSave=true)
+  await tick(2900)
+  await feedback(true,other,lang)
+  await hear(reward,lang)
+  await p.evaluate(()=>window.blockSave=false)
+  await tick(5000)
+  await feedback(false,lang,other)
+  assert.equal(await p.isVisible('#warning'),false)
+  assert.deepEqual(await p.evaluate(()=>JSON.parse(localStorage['haer.travel.v1']).cards),[0])
+  await p.waitForTimeout(4500)
+  assert.deepEqual((await log()).filter(e=>e[0]==='start').map(e=>e[1]),
+    [other+reward,lang+reward,other+reward])
   await p.reload();await press('Shift');await hear('继续上次的旅行吧',other)
   await seed(null,'bad');await hear('暂时读不到上次的旅行')
   await click('retry');await hear('还是读不到上次的旅行，请稍后再试')
@@ -130,7 +163,7 @@ async function suite(lang){
   await action('Space','阳台收好啦')
   await clear()
   for(const k of ['ArrowUp','ArrowLeft']){await p.keyboard.down(k);await tick(500);await p.keyboard.up(k)}
-  assert.ok((await log()).every(e=>e[0]!=='start'||e[1]===lang+'已保存'))
+  assert.ok((await log()).every(e=>e[0]!=='start'))
   await seed({...trip,x:-19,z:7})
   await action('2','开始爬山啦');await action('1','开始行走啦')
   await seed({...trip,x:10,z:24})

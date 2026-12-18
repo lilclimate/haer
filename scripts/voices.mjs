@@ -9,8 +9,10 @@ const dir=mkdtempSync(tmpdir()+'/haer-')
 const file=dir+'/line.aiff'
 const keys=Object.keys(english)
 const lines=[...Object.keys(voiceLines),...keys.filter(k=>k.startsWith('城堡暂时')), ...keys.slice(keys.indexOf('暂时读不到上次的旅行'),keys.indexOf('十二处风景，都带回家啦')+1)]
+const visualOnly=new Set(['已保存','这次旅行还没保存好'])
 const clips={}
 for(const key of lines){
+  if(visualOnly.has(key))continue
   clips[key]={}
   for(const [lang,voice,line] of [['zh','Tingting',key],['en','Samantha',english[key]]]){
     execFileSync('say',['-v',voice,'-o',file,line])

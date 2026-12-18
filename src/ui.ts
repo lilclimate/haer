@@ -167,7 +167,7 @@ export function createUI(host:HTMLElement,g:Journey,sound:Sound,render:()=>void)
     el('unreadable').querySelector('small')!.textContent=t('临时游玩不会保存，也不会覆盖原来的进度')
   }
   // These transitions are independent of label redraws and animation frames.
-  let entryVoice='',guided=false,near=-1,saving=false,failed=false
+  let entryVoice='',guided=false,near=-1
   function updateVoice(){
     const say=sound.voice.say
     if(entryVoice!==g.entry){
@@ -188,11 +188,6 @@ export function createUI(host:HTMLElement,g:Journey,sound:Sound,render:()=>void)
       near=g.hint
       if(near>=0)say('可以打开阳台看看啦',true)
     }
-    if(g.failed&&!failed)say('这次旅行还没保存好',true)
-    failed=g.failed
-    const visible=g.savedUntil>g.time
-    if(visible&&!saving)say('已保存',true)
-    saving=visible
   }
   function update(){
     updateVoice()
