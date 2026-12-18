@@ -83,6 +83,7 @@ function launch(){
       return JSON.stringify({
         coordinates:'World metres, +x east/right, +z south/down, +y up, yaw 0 north, positive west. Screen pixels from top left.',
         language,bounds,entry:g.entry,region:t(g.region),mode:g.mode,travel:g.travel,change:g.change,landing:g.landing,
+        boost:{enabled:g.boosting,multiplier:g.multiplier,percent:g.energy/120*100},
         player:{...g.pos,y:g.baseY,yaw:g.yaw,distance:g.distance},openness:g.openness,
         landmarks:landmarks.map(p=>({...p,name:t(p.name),screen:view.project(p.x,p.z)})),
         actions:!g.waiting&&!g.busy&&!g.album?{walk:t(g.reason('walk')),climb:t(g.reason('climb')),swim:t(g.reason('swim')),fly:t(g.reason('fly')),balcony:t(g.balconyReason)}:null,

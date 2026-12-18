@@ -1,6 +1,8 @@
 // Chinese source strings double as catalogue keys. The game retains the key
 // until a message expires, so changing language never restarts its timer.
 export const voiceLines={
+  '请将助推倍速调至 1 倍以上':'Set the boost multiplier above 1×.',
+  '能量已耗尽，恢复后可再次开启':'Out of energy. Turn boost on again after it recharges.',
   '西瓜':'Watermelon','草莓':'Strawberry','葡萄':'Grapes','苹果':'Apple',
   '用方向键移动，或点击目的地':'Use the arrow keys or click a destination.',
   '可以打开阳台看看啦':'Open the balcony to enjoy the view.',
@@ -17,6 +19,8 @@ export const voiceLines={
   '这里暂时无法到达':'You can’t reach that spot.',
 }
 export const english={
+  '助推':'Boost','助推倍速':'Boost multiplier','能量':'Energy',
+  '待移动':'Ready','助推中':'Active','已关闭':'Off','不可用':'Unavailable',
   '采摘':'Pick','包裹':'Bag',
   '还没有水果，去草地上找找吧':'No fruit yet. Look in the meadow!',
   '关闭包裹':'Close bag',

@@ -72,7 +72,24 @@ export class Journey {
     const blend=regions(this.x,this.z)
     return areas[blend.indexOf(Math.max(...blend))]
   }
-  get speed(){return speeds[this.travel]}
+  // 120 units: spend the multiplier per second, recover two per second.
+  energy=120
+  multiplier=2
+  boosting=false
+  get speed(){return speeds[this.travel]*(this.boosting?this.multiplier:1)}
+  setMultiplier(value:number){
+    if(value<1||value>5||!Number.isInteger(value*2))return
+    this.multiplier=value
+    if(value===1)this.boosting=false
+    else if(this.message==='请将助推倍速调至 1 倍以上')this.messageUntil=0
+  }
+  toggleBoost(){
+    if(this.waiting||this.paused||this.busy)return
+    if(this.multiplier===1)return this.notify('请将助推倍速调至 1 倍以上')
+    if(!this.energy)return this.notify('能量已耗尽，恢复后可再次开启')
+    if(this.message==='能量已耗尽，恢复后可再次开启')this.messageUntil=0
+    this.boosting=!this.boosting
+  }
   get waiting(){return this.entry==='resume'||this.entry==='error'}
   get canMove(){return !this.waiting&&!this.paused&&!this.picking&&!this.change&&(this.mode==='idle'||this.mode==='walking')}
   get active(){return this.mode==='viewing'?this.locked:-1}
@@ -116,6 +133,7 @@ export class Journey {
       this.x=trip.x;this.z=trip.z;this.yaw=trip.yaw
       this.safe=trip.safe;this.travel=trip.travel;this.help=trip.help
       this.cards=trip.cards
+      this.energy=trip.energy
       if(trip.open){
         this.mode='viewing';this.openness=1
         const id=this.scenery()
@@ -137,7 +155,7 @@ export class Journey {
     if((this.travel==='walk'||this.travel==='climb')&&canStand(this.x,this.z)){
       this.safe={...this.pos,yaw:this.yaw}
     }
-    return {harvest:this.harvest,version:2,...this.pos,y:this.baseY,yaw:this.yaw,travel:this.travel,open:this.mode==='viewing',
+    return {energy:this.energy,harvest:this.harvest,version:2,...this.pos,y:this.baseY,yaw:this.yaw,travel:this.travel,open:this.mode==='viewing',
       safe:this.safe,cards:[...this.cards],moved:!this.help}
   }
   save(){
@@ -146,7 +164,7 @@ export class Journey {
     // lifecycle event halfway across a beach must write that exact pose.
     if(!this.busy)this.stable=this.snapshot()
     if(!this.stable)return
-    const data=JSON.stringify(this.stable)
+    const data=JSON.stringify({...this.stable,energy:this.energy})
     try{
       localStorage.setItem(saveKey,data)
       if(this.failed||data!==this.previous)this.savedUntil=this.time+1.65
@@ -293,7 +311,15 @@ export class Journey {
   }
   tick(dt:number){
     if(this.waiting||this.paused)return
+    // Split the final boosted frame so the remaining time runs at normal speed.
+    if(this.boosting&&this.canMove&&this.energy/this.multiplier<dt-1e-10){
+      const left=this.energy/this.multiplier
+      this.tick(left)
+      this.tick(dt-left)
+      return
+    }
     this.time+=dt
+    const before=this.distance,enabled=this.boosting
     if(this.picking){
       this.picking.elapsed+=dt
       if(this.picking.elapsed+1e-9>=duration){
@@ -304,6 +330,8 @@ export class Journey {
         this.notify(fruitNames[target.kind])
       }
     }else this.advance(dt)
+    if(this.distance===before||!enabled)
+      this.energy=Math.min(120,this.energy+2*dt)
     if(this.time+1e-7>=this.nextSave){
       this.save()
       this.nextSave+=5
@@ -377,6 +405,14 @@ export class Journey {
       this.pivotDistance+=1.72*Math.max(0,angle-dt*.74)
     }
     this.yaw+=rotation
+    if(this.boosting){
+      this.energy-=dt*this.multiplier
+      if(this.energy<1e-9){
+        this.energy=0
+        this.boosting=false
+        this.notify('能量已耗尽，恢复后可再次开启')
+      }
+    }
     this.x=nx;this.z=nz;this.mode='walking';this.help=false
     if(!wasSafe&&willBeSafe)this.save()
     if(this.travel==='swim'){

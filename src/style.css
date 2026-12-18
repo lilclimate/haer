@@ -162,3 +162,15 @@ html:lang(en) #entry h1{font-size:1.58rem}
 #contents p{font-size:1.25rem;border-top:1px solid #be9562;padding-top:1rem}
 #contents b{color:#165c4a}
 #inventory #gear{position:absolute;right:1.65rem;top:1.55rem}
+
+#boost{position:absolute;bottom:1.55rem;right:calc(50% + 13rem);width:9.3rem;height:4.35rem;border-radius:1rem;flex-direction:column;gap:.14rem}
+#boost strong{font-size:1rem}
+#boost span{font-size:.82rem}
+#boost i{width:78%;height:.42rem;border-radius:1rem;background:#523414;overflow:hidden}
+#boost b{display:block;height:100%;background:linear-gradient(#9be1ab,#359876)}
+#boost[aria-pressed=true]{background:linear-gradient(#398973,#13584e);color:#fff6d7;text-shadow:none;box-shadow:inset 0 0 0 2px #ffe4a4,0 2px #603823}
+#boost[aria-pressed=true] b{background:#ffdc74}
+#boost.empty{background:#e3d8bd;color:#665543}
+#boost-setting{display:grid;grid-template-columns:1fr auto;gap:.65rem;margin-top:1.25rem}
+#multiplier{grid-column:1/-1;width:100%;accent-color:#176257;cursor:pointer}
+html:lang(en) #boost{right:calc(50% + 14.2rem)}

@@ -36,6 +36,9 @@ export function createUI(host:HTMLElement,g:Journey,sound:Sound,render:()=>void)
       <div class="arrows" aria-hidden="true">${[0,-90,180,90].map(turn=>`<i><svg viewBox="0 0 20 20" style="transform:rotate(${turn}deg)"><path d="M10 16V4M5 9L10 4L15 9" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/></svg></i>`).join('')}</div><span></span>
       <em></em>${icons.mouse}<span></span>
     </div>
+    <button class="paper" id="boost">
+      <strong></strong><span></span><i><b></b></i>
+    </button>
     <div id="travel" role="group">
       ${ways.map((way,i)=>`<button id="${way}" aria-keyshortcuts="${i+1}">
         <kbd>${i+1}</kbd>${travelIcons[way]}<span></span>
@@ -89,7 +92,10 @@ export function createUI(host:HTMLElement,g:Journey,sound:Sound,render:()=>void)
     <fieldset><legend></legend>
       <button class="paper" lang="zh-CN" id="lang-zh">中文</button>
       <button class="paper" lang="en" id="lang-en">English</button>
-    </fieldset>`
+    </fieldset>
+    <label id="boost-setting"><span></span><output></output>
+      <input type="range" id="multiplier" min="1" max="5" step="0.5" value="2">
+    </label>`
   host.append(hud,settings)
   const el=(id:string)=>host.querySelector<HTMLElement>('#'+id)!
   const btn=(id:string)=>el(id) as HTMLButtonElement
@@ -97,6 +103,35 @@ export function createUI(host:HTMLElement,g:Journey,sound:Sound,render:()=>void)
   const count=el('count'),progress=el('progress'),local=el('local'),guide=el('guide'),journal=el('journal')
   const region=el('region'),pages=el('pages'),message=el('message'),earned=el('earned'),warning=el('warning')
   const saved=el('saved'),entry=el('entry')
+  const boost=btn('boost'),slider=el('multiplier') as HTMLInputElement
+  const preference='haer.boost.multiplier'
+  try{g.setMultiplier(Number(localStorage.getItem(preference)))}catch{/* Session only. */}
+  slider.value=String(g.multiplier)
+  slider.oninput=()=>{
+    g.setMultiplier(slider.valueAsNumber)
+    try{localStorage.setItem(preference,slider.value)}catch{/* Session only. */}
+    update()
+  }
+  boost.onclick=()=>{g.toggleBoost();update()}
+  let lastBoost=''
+  function updateBoost(){
+    const unavailable=g.multiplier===1||!g.energy
+    const status=unavailable?'不可用':!g.boosting?'已关闭':g.mode==='walking'?'助推中':'待移动'
+    const percent=Math.ceil(g.energy/120*100-1e-10)
+    boost.disabled=g.waiting||g.busy||g.paused
+    const key=[language,status,percent,g.multiplier].join('/')
+    if(lastBoost===key)return
+    lastBoost=key
+    el('boost-setting').querySelector('span')!.textContent=t('助推倍速')
+    el('boost-setting').querySelector('output')!.textContent=g.multiplier+'×'
+    slider.setAttribute('aria-label',t('助推倍速'))
+    boost.setAttribute('aria-pressed',String(g.boosting))
+    boost.classList.toggle('empty',unavailable)
+    boost.setAttribute('aria-label',t('助推')+' · '+t(status)+' · '+t('能量')+' '+percent+'%')
+    boost.querySelector('strong')!.textContent='⚡ '+t('助推')+' '+percent+'%'
+    boost.querySelector('span')!.textContent=t(status)+' · '+g.multiplier+'×'
+    boost.querySelector('b')!.style.width=percent+'%'
+  }
   const gear=btn('gear')
   const pick=btn('pick'),bag=btn('bag'),inventory=el('inventory')
   const meter=el('pick-progress') as HTMLProgressElement
@@ -229,6 +264,7 @@ export function createUI(host:HTMLElement,g:Journey,sound:Sound,render:()=>void)
     }
   }
   function update(){
+    updateBoost()
     updateVoice()
     if(shownLanguage!==language)refreshLabels()
     // Keep the trigger inside the active dialog for assistive technology.

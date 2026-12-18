@@ -840,3 +840,104 @@ test('J02–J03 distant clicks do nothing and the closest eligible fruit wins',(
   g.back();g.pickFruit()
   assert.equal(g.picking.target,near)
 })
+
+function closeTo(actual,expected){
+  assert.ok(Math.abs(actual-expected)<1e-6,actual+' != '+expected)
+}
+function cruise(g,seconds){
+  // Reverse every two seconds so the map boundary never interrupts long runs.
+  for(let i=0;i<seconds;i+=2){
+    const key=i%4?'ArrowLeft':'ArrowRight'
+    g.press(key)
+    advance(g,Math.min(2,seconds-i))
+    g.release(key)
+  }
+}
+test('K02 keyboard and routed movement scale in all four modes',()=>{
+  for(const [travel,p,speed] of [['walk',start,1.75],['climb',climbBases[0],1.55],['swim',lake,3.8],['fly',start,7.5]]){
+    for(const click of [false,true]){
+      const g=at(p,[],{travel})
+      const target={x:p.x-5,z:p.z}
+      if(click)g.target(target)
+      else g.press('ArrowLeft')
+      for(const factor of [1,2,1]){
+        const d=g.distance
+        advance(g,.1)
+        closeTo(g.distance-d,speed*.1*factor)
+        if(click)assert.deepEqual(g.destination,target)
+        g.toggleBoost()
+      }
+      if(click){
+        advance(g,3)
+        closeTo(g.x,target.x);assert.equal(g.destination,undefined)
+      }
+    }
+  }
+  const g=at(start)
+  g.toggleBoost();g.target(lake)
+  assert.ok(!g.destination)
+  change(g,'fly')
+  g.setMultiplier(5)
+  g.target(tree)
+  for(let i=0;i<60;i++){
+    g.tick(1/60)
+    assert.equal(g.baseY,flightHeight(g.x,g.z))
+  }
+  closeTo(g.x,tree.x)
+})
+test('K03 full charge duration and 60 second recovery',()=>{
+  for(const m of [1.5,2,3,5]){
+    const g=at(start,[],{travel:'fly'})
+    g.setMultiplier(m);g.toggleBoost()
+    cruise(g,120/m-1)
+    closeTo(g.energy,m);assert.ok(g.boosting)
+    cruise(g,1)
+    assert.equal(g.energy,0);assert.ok(!g.boosting)
+    closeTo(g.distance,900)
+    cruise(g,59);closeTo(g.energy,118)
+    cruise(g,1);closeTo(g.energy,120);closeTo(g.distance,1350)
+  }
+})
+test('K04 any positive energy allows manual restart',()=>{
+  const g=at(start,[],{energy:0})
+  g.toggleBoost();assert.ok(!g.boosting)
+  advance(g,1);assert.ok(!g.boosting)
+  g.toggleBoost();cruise(g,1)
+  closeTo(g.distance,3.5);assert.equal(g.energy,0)
+  advance(g,1/60);g.toggleBoost();assert.ok(g.boosting)
+})
+test('K05 hover, arrival and automatic restart',()=>{
+  const g=at(start,[],{travel:'fly'})
+  g.setMultiplier(3);g.toggleBoost()
+  cruise(g,20);closeTo(g.energy,60)
+  advance(g,15);closeTo(g.energy,90);assert.ok(g.boosting)
+  cruise(g,30);assert.equal(g.energy,0)
+  const walk=at(start)
+  walk.toggleBoost();go(walk,{x:3.5,z:32})
+  const left=walk.energy
+  advance(walk,.5);closeTo(walk.energy,left+1)
+  walk.press('ArrowLeft');advance(walk,.5);closeTo(walk.x,1.75)
+})
+test('K06 share switch and charge across takeoff and landing',()=>{
+  const g=at(start,[],{energy:60})
+  g.toggleBoost();cruise(g,.5)
+  for(const mode of ['fly','swim']){
+    const energy=g.energy
+    g.switchTravel('fly')
+    assert.equal(g.change.duration,2.4)
+    advance(g,2.4)
+    assert.equal(g.travel,mode);assert.ok(g.boosting)
+    closeTo(g.energy,energy+4.8)
+    const d=g.distance
+    cruise(g,.1);closeTo(g.distance-d,mode==='fly'?1.5:.76)
+    if(mode==='fly')go(g,lake)
+  }
+})
+test('K08 immediate rate change and 1x lockout',()=>{
+  const g=at(start,[],{travel:'fly'})
+  g.toggleBoost();cruise(g,15);closeTo(g.energy,90)
+  g.setMultiplier(4);cruise(g,15);closeTo(g.energy,30)
+  g.setMultiplier(1);g.toggleBoost();assert.ok(!g.boosting)
+  cruise(g,1);closeTo(g.energy,32)
+  g.setMultiplier(5);assert.ok(!g.boosting)
+})
