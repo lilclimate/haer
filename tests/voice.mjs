@@ -203,6 +203,35 @@ async function suite(lang){
   await action('Space','阳台收好啦')
   await p.waitForFunction(()=>audible(true)&&audible(false),null,{polling:20,timeout:4000})
   pass('I06')
+  const apples={...trip,harvest:{fruit:[{x:-5,z:32,kind:3},{x:5,z:32,kind:3}],counts:[0,0,0,0]}}
+  const apple=lang==='zh'?'苹果':'Apple'
+  await seed(apples)
+  for(const count of [1,2]){
+    await clear()
+    await click('pick');await click('pick');await tick(1000)
+    assert.notEqual((await state()).note,apple)
+    assert.ok(!(await log()).some(e=>e[1]===lang+'苹果'))
+    await tick(1000)
+    assert.equal(await p.innerText('#message'),apple)
+    assert.equal((await state()).counts[3],count)
+    await hear('苹果')
+    assert.equal((await log()).filter(e=>e[0]==='start'&&e[1]===lang+'苹果').length,1)
+  }
+  pass('J09')
+  await switchDuring('苹果')
+  assert.equal(await p.innerText('#message'),lang==='zh'?'Apple':'苹果')
+  assert.equal((await state()).counts[3],2)
+  await tick(1700)
+  assert.equal(await p.isVisible('#message'),false)
+  pass('J11')
+  await seed(apples)
+  await click('sound');await clear()
+  await click('pick');await tick(2000)
+  assert.equal(await p.innerText('#message'),apple)
+  await click('sound');await p.waitForTimeout(250)
+  assert.deepEqual(await log(),[])
+  await click('pick');await tick(2000);await hear('苹果')
+  pass('J10')
   await p.close()
 }
 try{

@@ -1,4 +1,4 @@
-import {collect,duration,nearest,restoreHarvest,type Fruit,type Harvest} from './fruit'
+import {collect,duration,names as fruitNames,nearest,restoreHarvest,type Fruit,type Harvest} from './fruit'
 import type {Copy} from './language'
 import {areas, near, regions, start, spots, saveKey, smooth, type Point} from './places'
 import {canStand, canTravel, flightHeight, heightAt, isMountain, isWater, landingAt, nearBank, shoreTransfer, surface, type Travel} from './world'
@@ -50,6 +50,7 @@ export class Journey {
     const target=this.nearby
     if(!target)return
     this.ignoreHeld();this.invalid=null;this.halt(true)
+    if(fruitNames.some(name=>name===this.message))this.messageUntil=0
     this.picking={target,elapsed:0,startedAt:performance.now()}
   }
   openBag(){
@@ -296,9 +297,11 @@ export class Journey {
     if(this.picking){
       this.picking.elapsed+=dt
       if(this.picking.elapsed+1e-9>=duration){
-        this.harvest=collect(this.harvest,this.picking.target)
+        const {target}=this.picking
+        this.harvest=collect(this.harvest,target)
         this.picking=undefined
         this.save()
+        this.notify(fruitNames[target.kind])
       }
     }else this.advance(dt)
     if(this.time+1e-7>=this.nextSave){

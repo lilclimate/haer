@@ -1,6 +1,7 @@
 // Chinese source strings double as catalogue keys. The game retains the key
 // until a message expires, so changing language never restarts its timer.
 export const voiceLines={
+  '西瓜':'Watermelon','草莓':'Strawberry','葡萄':'Grapes','苹果':'Apple',
   '用方向键移动，或点击目的地':'Use the arrow keys or click a destination.',
   '可以打开阳台看看啦':'Open the balcony to enjoy the view.',
   '开始行走啦':'Walking now.',
@@ -16,7 +17,7 @@ export const voiceLines={
   '这里暂时无法到达':'You can’t reach that spot.',
 }
 export const english={
-  '采摘':'Pick','包裹':'Bag','西瓜':'Watermelon','草莓':'Strawberry','葡萄':'Grapes','苹果':'Apple',
+  '采摘':'Pick','包裹':'Bag',
   '还没有水果，去草地上找找吧':'No fruit yet. Look in the meadow!',
   '关闭包裹':'Close bag',
   ...voiceLines,
