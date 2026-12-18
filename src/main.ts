@@ -1,3 +1,4 @@
+import {duration} from './fruit'
 import {initLanguage,language,t} from './language'
 import {Journey,movement,travelKeys} from './game'
 import {Sound} from './sound'
@@ -10,6 +11,7 @@ function launch(){
   initLanguage()
   const host=document.querySelector<HTMLElement>('#game')!
   const g=new Journey(),sound=new Sound()
+  if(!g.waiting)g.save()
   g.cue=sound.play
   g.speak=sound.voice.say
   const view=createView(g,host)
@@ -49,7 +51,7 @@ function launch(){
   })
   window.addEventListener('keyup',e=>g.release(e.code))
   view.canvas.addEventListener('pointerdown',e=>{
-    if(e.button!==0||g.waiting||g.album||g.busy)return
+    if(e.button!==0||g.waiting||g.paused||g.busy)return
     const hit=view.pick(e.clientX,e.clientY)
     if(hit)g.target({x:hit.x,z:hit.z},hit.blocked)
     else if(g.requestMove())g.halt()
@@ -64,7 +66,11 @@ function launch(){
     else if(sound.ctx&&!sound.muted)sound.ctx.resume().catch(()=>{})
   })
   function frame(now:number){
-    const dt=Math.max(0,Math.min(.16,(now-last)/1000))
+    // Movement is capped after a slow frame. A locked pick must still take two seconds.
+    const pick=g.picking
+    const dt=pick
+      ? Math.max(0,Math.min(duration,(now-pick.startedAt)/1000)-pick.elapsed)
+      : Math.max(0,Math.min(.16,(now-last)/1000))
     last=now
     if(!document.hidden&&!g.waiting){step(dt);render()}
     requestAnimationFrame(frame)
@@ -81,6 +87,8 @@ function launch(){
         landmarks:landmarks.map(p=>({...p,name:t(p.name),screen:view.project(p.x,p.z)})),
         actions:!g.waiting&&!g.busy&&!g.album?{walk:t(g.reason('walk')),climb:t(g.reason('climb')),swim:t(g.reason('swim')),fly:t(g.reason('fly')),balcony:t(g.balconyReason)}:null,
         target:g.destination??null,invalid:g.invalid,near:g.hint,locked:g.locked,active:g.active,elapsed:g.elapsed,
+        bag:g.bag,counts:g.harvest.counts,nearby:g.nearby,picking:g.picking,
+        fruit:g.harvest.fruit.filter(p=>Math.hypot(p.x-g.x,p.z-g.z)<40),
         album:g.album,albumPage:g.albumPage,detail:g.detail,cards:[...g.cards],saved:g.savedUntil>g.time,
         saveFailed:g.failed,help:g.help,muted:sound.muted,
         note:g.messageUntil>g.time?t(g.message):'',spots:spots.map(s=>({...s,name:t(s.name),screen:view.project(s.x,s.z)})),

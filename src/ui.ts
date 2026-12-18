@@ -1,3 +1,4 @@
+import {icons as fruitIcons,names as fruitNames,duration} from './fruit'
 import {chooseLanguage,language,t,type Copy} from './language'
 import {icon,icons,postcard,travelIcons} from './art'
 import {mapArt,updatePins} from './map'
@@ -26,6 +27,7 @@ export function createUI(host:HTMLElement,g:Journey,sound:Sound,render:()=>void)
         </svg>
       </button>
       <button id="sound" class="paper round"></button>
+      <button id="bag" class="paper"></button>
       <button id="album" class="paper">${icons.album}<span></span><b id="count"></b></button>
     </div>
     <div id="saved" role="status" hidden></div>
@@ -42,6 +44,8 @@ export function createUI(host:HTMLElement,g:Journey,sound:Sound,render:()=>void)
     </div>
     <div id="controls">
       <div id="local" class="paper" hidden></div>
+      <div id="harvest"><progress id="pick-progress" max="2" hidden></progress>
+        <button id="pick" class="paper"></button></div>
       <button id="transform">
         <span id="glyph"></span><strong id="verb"></strong>
         <kbd></kbd>
@@ -50,6 +54,11 @@ export function createUI(host:HTMLElement,g:Journey,sound:Sound,render:()=>void)
     </div>
     <div id="message" role="status" hidden></div>
     <div id="earned" hidden></div>
+    <div id="inventory" role="dialog" aria-modal="true" aria-labelledby="bag-title" hidden>
+      <section><header><h1 id="bag-title"></h1><button id="bag-close" class="paper round">×</button></header>
+        <div id="contents"></div>
+      </section>
+    </div>
     <div id="journal" hidden>
       <section role="dialog" aria-modal="true">
         <button class="paper round" id="back">${icons.back}</button>
@@ -89,7 +98,33 @@ export function createUI(host:HTMLElement,g:Journey,sound:Sound,render:()=>void)
   const region=el('region'),pages=el('pages'),message=el('message'),earned=el('earned'),warning=el('warning')
   const saved=el('saved'),entry=el('entry')
   const gear=btn('gear')
-  let retried=false
+  const pick=btn('pick'),bag=btn('bag'),inventory=el('inventory')
+  const meter=el('pick-progress') as HTMLProgressElement
+  meter.max=duration
+  pick.onclick=()=>{g.pickFruit();update()}
+  bag.onclick=()=>{g.openBag();update()}
+  btn('bag-close').onclick=()=>{g.back();update()}
+  let bagLanguage='',retried=false
+  function updateFruit(){
+    const target=g.picking?.target??g.nearby
+    const title=(target?fruitIcons[target.kind]+' ':'')+t('采摘')
+    if(pick.textContent!==title)pick.textContent=title
+    pick.disabled=!!g.picking||!target
+    bag.disabled=g.busy
+    meter.hidden=!g.picking
+    if(g.picking)meter.value=g.picking.elapsed
+    if(inventory.hidden===g.bag){
+      inventory.hidden=!g.bag
+      btn(g.bag?'bag-close':'bag').focus()
+      bagLanguage=''
+    }
+    if(g.bag&&bagLanguage!==language){
+      bagLanguage=language
+      const rows=fruitNames.map((name,i)=>g.harvest.counts[i]
+        ? '<p>'+fruitIcons[i]+' '+t(name)+'<b>× '+g.harvest.counts[i]+'</b></p>':'').join('')
+      el('contents').innerHTML=rows||'<p>'+t('还没有水果，去草地上找找吧')+'</p>'
+    }
+  }
   gear.onclick=()=>settings.showModal()
   btn('close-settings').onclick=()=>settings.close()
   for(const value of ['zh','en'] as const){
@@ -99,7 +134,7 @@ export function createUI(host:HTMLElement,g:Journey,sound:Sound,render:()=>void)
       update()
     }
   }
-  el('continue').onclick=()=>{g.resume();render()}
+  el('continue').onclick=()=>{g.resume();if(g.needsHarvestSave)g.save();render()}
   el('temporary').onclick=()=>{g.temporary();render()}
   el('retry').onclick=()=>{
     g.retry()
@@ -147,6 +182,10 @@ export function createUI(host:HTMLElement,g:Journey,sound:Sound,render:()=>void)
     detail=lastHint=card=-2
     const label=(node:Element,key:Copy)=>node.setAttribute('aria-label',t(key))
     label(gear,'设置')
+    bag.textContent='🧺 '+t('包裹')
+    el('bag-title').textContent=t('包裹')
+    label(btn('bag-close'),'关闭包裹')
+    label(meter,'采摘')
     label(btn('close-settings'),'关闭设置')
     el('settings-title').textContent=t('设置')
     settings.querySelector('legend')!.textContent=t('语言')
@@ -193,7 +232,7 @@ export function createUI(host:HTMLElement,g:Journey,sound:Sound,render:()=>void)
     updateVoice()
     if(shownLanguage!==language)refreshLabels()
     // Keep the trigger inside the active dialog for assistive technology.
-    const parent=g.waiting?entryPanel:g.album?albumPanel:tools
+    const parent=g.waiting?entryPanel:g.album?albumPanel:g.bag?inventory:tools
     if(gear.parentElement!==parent)parent.prepend(gear)
     if(g.entry==='error') {
       const text=t(retried?'还是读不到上次的旅行，请稍后再试':'暂时读不到上次的旅行')
@@ -230,6 +269,7 @@ export function createUI(host:HTMLElement,g:Journey,sound:Sound,render:()=>void)
     if(total!==g.cards.size){
       total=g.cards.size;count.textContent=total+' / '+spots.length
     }
+    updateFruit()
     updateTravel()
     if(transform.disabled!==g.busy)transform.disabled=album.disabled=g.busy
     const folding=g.mode==='opening'||g.mode==='closing'

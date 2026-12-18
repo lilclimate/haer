@@ -149,3 +149,16 @@ html:lang(en) .detail figcaption{font-size:1.55rem}
 html:lang(en) #earned figcaption{font-size:min(1rem,1.8vw)}
 html:lang(en) #message{width:max-content;max-width:54vw;text-align:center}
 html:lang(en) #entry h1{font-size:1.58rem}
+
+#bag{height:100%;padding:0 1rem;font-size:1.05rem}
+#harvest{position:relative}
+#pick{min-width:6.6rem;height:3.6rem;padding:0 .7rem;font-size:1.25rem;font-weight:800;color:white;background:linear-gradient(#409675,#15594e);text-shadow:0 1px #174d3f}
+#pick:disabled,#bag:disabled{filter:saturate(.2);opacity:.75}
+#pick-progress{position:absolute;width:100%;height:1.2rem;bottom:100%;accent-color:#fbb738}
+#controls #local{position:absolute;right:0;bottom:9rem;white-space:nowrap}
+#inventory{position:absolute;inset:0;z-index:5;display:grid;place-items:center;background:#142b266b;pointer-events:auto;backdrop-filter:blur(5px)}
+#inventory section{width:min(26rem,90vw);padding:1.5rem 2rem;border-radius:1.8rem;background:linear-gradient(#fff9e2,#ffebba);border:3px solid #885025;box-shadow:0 .7rem 2rem #281d1666}
+#inventory header,#contents p{display:flex;align-items:center;justify-content:space-between}
+#contents p{font-size:1.25rem;border-top:1px solid #be9562;padding-top:1rem}
+#contents b{color:#165c4a}
+#inventory #gear{position:absolute;right:1.65rem;top:1.55rem}

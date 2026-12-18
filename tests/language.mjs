@@ -27,6 +27,7 @@ async function run(id,fixture,test){
     p.on('request',r=>{if(!r.url().startsWith('file:'))errors.push(r.url())})
     await p.addInitScript(f=>{
       if(!f.profile)window.requestAnimationFrame=()=>0
+      if(f.slowFrames)window.requestAnimationFrame=fn=>{window.nextFrame=fn;return 1}
       if(f.noGL)HTMLCanvasElement.prototype.getContext=()=>null
       if(f.trip&&!sessionStorage.seeded){
         localStorage.setItem('haer.travel.v1',JSON.stringify(f.trip))
@@ -222,11 +223,56 @@ try{
     assert.equal((await read()).entry,'resume')
     assert.equal(await raw(),original)
   })
+  await run('J06',{slowFrames:true,locale:'en-US'},async({p,click,read,raw})=>{
+    const initial=JSON.parse(await raw()).harvest
+    await click('#pick')
+    await p.evaluate(()=>window.nextFrame(JSON.parse(window.render_game_to_text()).picking.startedAt+1000))
+    await p.reload()
+    await click('#continue')
+    assert.deepEqual(JSON.parse(await raw()).harvest,initial)
+    await p.keyboard.press('f')
+    await p.waitForFunction(()=>!!document.fullscreenElement,null,{polling:100})
+    await click('#pick')
+    const start=(await read()).picking.startedAt
+    const frame=ms=>p.evaluate(now=>window.nextFrame(now),start+ms)
+    await frame(1999)
+    assert.ok((await read()).picking)
+    await frame(2000)
+    assert.equal((await read()).counts.reduce((a,b)=>a+b),1)
+    await click('#bag')
+    assert.match(await p.textContent('#contents'),/× 1/)
+  })
+  await run('J08',{},async({p,click,choose,tick,read,txt,snap})=>{
+    await p.setViewportSize({width:1024,height:768})
+    await click('#bag')
+    assert.match(await txt('#contents'),/还没有水果/)
+    await p.keyboard.press('Escape')
+    const target=(await read()).nearby
+    await click('#pick')
+    await tick(1000)
+    assert.ok(await p.isDisabled('#bag')&&await p.isDisabled('#album'))
+    assert.ok(Math.abs(await p.locator('#pick-progress').evaluate(e=>e.position)-.5)<.001)
+    await snap('J08-half')
+    await choose('en')
+    await tick(1000)
+    assert.equal((await read()).counts[target.kind],1)
+    await click('#bag')
+    assert.match(await txt('#contents'),/Watermelon|Apple|Grapes|Strawberry/)
+    await snap('J08-bag')
+    await choose('zh')
+    assert.match(await txt('#contents'),/× 1/)
+    await click('#bag-close')
+    await p.reload()
+    await click('#continue')
+    assert.equal((await read()).counts[target.kind],1)
+  })
   await run('H07',{block:'haer.language.v1'},async({p,choose,check,raw})=>{
+    const initial=await raw()
+    assert.ok(JSON.parse(initial).harvest.fruit.length)
     for(const lang of ['en','zh','en']){
       await choose(lang)
       assert.equal(await p.isVisible('#saved'),false)
-      assert.equal(await raw(),undefined)
+      assert.equal(await raw(),initial)
     }
     await p.reload()
     await check('zh')

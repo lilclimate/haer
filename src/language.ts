@@ -16,6 +16,9 @@ export const voiceLines={
   '这里暂时无法到达':'You can’t reach that spot.',
 }
 export const english={
+  '采摘':'Pick','包裹':'Bag','西瓜':'Watermelon','草莓':'Strawberry','葡萄':'Grapes','苹果':'Apple',
+  '还没有水果，去草地上找找吧':'No fruit yet. Look in the meadow!',
+  '关闭包裹':'Close bag',
   ...voiceLines,
   '':'',
   '哈儿的移动城堡':"Haer's Moving Castle",

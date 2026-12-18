@@ -137,9 +137,9 @@ export class Sound {
     const c=this.ctx
     if(!c||c.state!=='running'||this.muted)return
     const t=c.currentTime,s=g.time
-    this.effects.gain.setTargetAtTime(g.album?0:1,t,.055)
-    this.music.gain.setTargetAtTime(g.active>=0?.36:g.album?.55:1,t,.42)
-    if(g.album)return
+    this.effects.gain.setTargetAtTime(g.paused?0:1,t,.055)
+    this.music.gain.setTargetAtTime(g.active>=0?.36:g.paused?.55:1,t,.42)
+    if(g.paused)return
     const spin=g.rotorSpeed
     this.blades.frequency.setTargetAtTime(2+12*spin,t,.045)
     this.motor.frequency.setTargetAtTime(47+57*spin,t,.045)

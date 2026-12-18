@@ -776,3 +776,67 @@ test('D01–D04 各种方式遇到边界都能停下、反向离开',()=>{
   }
   for(const p of [tree,slope,spots[3],{x:105,z:-30}])assert.equal(landingAt(p.x,p.z),null)
 })
+
+test('J01–J04 only reachable walking targets can be picked; input never queues',()=>{
+  const g=new Journey()
+  const fruit=g.harvest.fruit
+  assert.ok(fruit.every(p=>canStand(p.x,p.z)))
+  assert.equal(new Set(fruit.map(p=>p.kind)).size,4)
+  assert.deepEqual(g.harvest.counts,[0,0,0,0])
+  for(const mode of ['fly','climb','swim']){
+    g.travel=mode;g.pickFruit();assert.equal(g.picking,undefined)
+  }
+  g.travel='walk'
+  const p=g.nearby
+  assert.ok(p)
+  g.target(spots[0])
+  g.pickFruit()
+  g.press('ArrowLeft');g.switchTravel('fly');g.toggle();g.openAlbum();g.openBag()
+  g.target(spots[1]);g.back()
+  advance(g,1)
+  g.pickFruit()
+  assert.ok(Math.abs(g.picking.elapsed-1)<1e-7)
+  assert.equal(g.paused,false)
+  assert.equal(g.change,null)
+  assert.equal(g.destination,undefined)
+  advance(g,2)
+  assert.deepEqual(g.pos,start)
+  assert.equal(g.harvest.counts[p.kind],1)
+  assert.equal(g.picking,undefined)
+  g.openBag();const time=g.time;advance(g,2);assert.equal(g.time,time)
+  g.back();assert.equal(g.bag,false)
+})
+
+test('J05–J07 legacy upgrade, interrupted pick, atomic replacement and reload',()=>{
+  let g=at(start,[1,3])
+  assert.ok(g.needsHarvestSave)
+  const p=g.nearby
+  p.kind=3;g.harvest.counts[3]=2
+  const before=g.harvest
+  g.pickFruit();advance(g,1);g.save()
+  g=resume()
+  assert.deepEqual(g.harvest,before)
+  assert.deepEqual([...g.cards],[1,3])
+  g.pickFruit();g.tick(1.999)
+  assert.equal(g.harvest.counts[3],2)
+  g.tick(.001)
+  assert.equal(g.harvest.counts[3],3)
+  assert.equal(g.harvest.fruit.length,before.fruit.length)
+  assert.ok(g.harvest.fruit.every(q=>q.x!==p.x||q.z!==p.z))
+  assert.deepEqual(resume().harvest,g.harvest)
+  assert.deepEqual(resume().harvest,g.harvest)
+})
+
+test('J02–J03 distant clicks do nothing and the closest eligible fruit wins',()=>{
+  const g=new Journey()
+  const far={x:0,z:22,kind:0}
+  g.harvest.fruit=[far]
+  g.pickFruit()
+  assert.equal(g.picking,undefined)
+  const near={x:1,z:32,kind:1}
+  g.harvest.fruit.push(near,{x:2,z:32,kind:2})
+  g.openBag();g.pickFruit()
+  assert.equal(g.picking,undefined)
+  g.back();g.pickFruit()
+  assert.equal(g.picking.target,near)
+})

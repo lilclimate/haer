@@ -1,3 +1,4 @@
+import {collect,duration,nearest,restoreHarvest,type Fruit,type Harvest} from './fruit'
 import type {Copy} from './language'
 import {areas, near, regions, start, spots, saveKey, smooth, type Point} from './places'
 import {canStand, canTravel, flightHeight, heightAt, isMountain, isWater, landingAt, nearBank, shoreTransfer, surface, type Travel} from './world'
@@ -19,6 +20,7 @@ export const travelKeys:Record<string,Travel>={
   Numpad1:'walk',Numpad2:'climb',Numpad3:'swim',Numpad4:'fly'
 }
 const speeds={walk:1.75,climb:1.55,swim:3.8,fly:7.5}
+
 export class Journey {
   entry:'play'|'resume'|'error'|'temporary'='play'
   mode:Mode='idle'
@@ -35,6 +37,24 @@ export class Journey {
   // distance independent for navigation, the paddle wheels and saves.
   get stepDistance(){
     return this.travel==='walk'||this.travel==='climb'?this.distance+this.pivotDistance:this.distance
+  }
+  needsHarvestSave=false
+  harvest!:Harvest
+  bag=false
+  picking?:{target:Fruit,elapsed:number,startedAt:number}
+  get paused(){return this.album||this.bag}
+  get nearby(){
+    return this.canMove&&this.travel==='walk'?nearest(this.harvest.fruit,this.pos):undefined
+  }
+  pickFruit(){
+    const target=this.nearby
+    if(!target)return
+    this.ignoreHeld();this.invalid=null;this.halt(true)
+    this.picking={target,elapsed:0,startedAt:performance.now()}
+  }
+  openBag(){
+    if(this.waiting||this.busy||this.paused)return
+    this.halt();this.ignoreHeld();this.bag=true
   }
   locked=-1;album=false;albumPage=1;detail=-1;cards=new Set<number>()
   failed=false;help=true;message:Copy='';messageUntil=0
@@ -53,14 +73,14 @@ export class Journey {
   }
   get speed(){return speeds[this.travel]}
   get waiting(){return this.entry==='resume'||this.entry==='error'}
-  get canMove(){return !this.waiting&&!this.album&&!this.change&&(this.mode==='idle'||this.mode==='walking')}
+  get canMove(){return !this.waiting&&!this.paused&&!this.picking&&!this.change&&(this.mode==='idle'||this.mode==='walking')}
   get active(){return this.mode==='viewing'?this.locked:-1}
   get hint(){return this.canMove?this.scenery():-1}
   private scenery(){
     if(this.travel==='walk'||this.travel==='climb'&&canStand(this.x,this.z))return near(this.x,this.z)
     return -1
   }
-  get busy(){return !!this.change||this.mode==='opening'||this.mode==='closing'}
+  get busy(){return !!this.picking|| !!this.change||this.mode==='opening'||this.mode==='closing'}
   get destination(){return this.path.at(-1)}
   get landing(){return landingAt(this.x,this.z)}
   get rotorSpeed(){
@@ -87,9 +107,11 @@ export class Journey {
   constructor(){this.load()}
   private load(){
     const trip=readTrip()
+    this.harvest=restoreHarvest(trip&&trip!=='error'?trip.harvest:undefined)
     if(trip==='error'){this.entry='error';return}
     this.entry=trip?'resume':'play'
     if(trip){
+      this.needsHarvestSave=!trip.harvest
       this.x=trip.x;this.z=trip.z;this.yaw=trip.yaw
       this.safe=trip.safe;this.travel=trip.travel;this.help=trip.help
       this.cards=trip.cards
@@ -114,7 +136,7 @@ export class Journey {
     if((this.travel==='walk'||this.travel==='climb')&&canStand(this.x,this.z)){
       this.safe={...this.pos,yaw:this.yaw}
     }
-    return {version:2,...this.pos,y:this.baseY,yaw:this.yaw,travel:this.travel,open:this.mode==='viewing',
+    return {harvest:this.harvest,version:2,...this.pos,y:this.baseY,yaw:this.yaw,travel:this.travel,open:this.mode==='viewing',
       safe:this.safe,cards:[...this.cards],moved:!this.help}
   }
   save(){
@@ -145,7 +167,7 @@ export class Journey {
     if(this.mode==='walking'||saveAtRest){this.mode='idle';this.save()}
   }
   openAlbum(){
-    if(this.waiting||this.busy||this.album)return
+    if(this.waiting||this.busy||this.paused)return
     this.halt();this.ignoreHeld();this.album=true;this.detail=-1;this.cue('page',-1)
   }
   turnPage(page:number){
@@ -153,6 +175,7 @@ export class Journey {
     this.albumPage=page;this.cue('page',-1)
   }
   back(){
+    if(this.bag){this.bag=false;this.ignoreHeld();return}
     if(!this.album)return
     if(this.detail!==-1)this.detail=-1
     else {this.album=false;this.ignoreHeld()}
@@ -215,7 +238,7 @@ export class Journey {
     if(this.hint>=0)this.cue('hint',this.hint)
   }
   toggle(){
-    if(this.waiting||this.album||this.busy)return
+    if(this.waiting||this.paused||this.busy)return
     this.invalid=null;this.ignoreHeld();this.messageUntil=0
     if(this.canMove){
       this.halt(true)
@@ -226,7 +249,7 @@ export class Journey {
     }
   }
   requestMove(){
-    if(this.waiting||this.album||this.busy)return false
+    if(this.waiting||this.paused||this.busy)return false
     if(this.mode==='viewing'){this.notify('先收起阳台，再出发');return false}
     return true
   }
@@ -268,9 +291,16 @@ export class Journey {
     }
   }
   tick(dt:number){
-    if(this.waiting||this.album)return
+    if(this.waiting||this.paused)return
     this.time+=dt
-    this.advance(dt)
+    if(this.picking){
+      this.picking.elapsed+=dt
+      if(this.picking.elapsed+1e-9>=duration){
+        this.harvest=collect(this.harvest,this.picking.target)
+        this.picking=undefined
+        this.save()
+      }
+    }else this.advance(dt)
     if(this.time+1e-7>=this.nextSave){
       this.save()
       this.nextSave+=5

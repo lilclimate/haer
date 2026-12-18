@@ -1,3 +1,4 @@
+import {fruitView} from './fruitView'
 import {horizon} from './sky'
 import * as T from 'three'
 import {beaches,cliffView,createWorld,heightAt,onSummit,pickSurfaces,summit,type Travel} from './world'
@@ -63,6 +64,7 @@ export function createView(g:Journey,host:HTMLElement){
   sun.shadow.mapSize.set(1536,1536);sun.shadow.bias=-.00035;sun.shadow.normalBias=.026
   sun.shadow.camera.updateProjectionMatrix()
   scene.add(hemi,sun,sun.target,new T.DirectionalLight(0xd7edff,.29))
+  const drawFruit=fruitView(scene)
   const sky=horizon(scene),world=createWorld(scene),sites=createSpots(scene),castle=createCastle(scene)
   const plane=new T.PlaneGeometry(1,1,16,16)
   function decal(map:T.Texture,scale:number){
@@ -151,7 +153,7 @@ export function createView(g:Journey,host:HTMLElement){
   const forestMist=new T.Color(0x508084),duskMist=new T.Color(0xa99bde)
   function draw(force=false){
     const dt=Math.max(0,g.time-(lastTime<0?g.time:lastTime))
-    if(g.album&&!force&&lastTime>=0)return
+    if(g.paused&&!force&&lastTime>=0)return
     lastTime=g.time
     const {x,z,time:t,baseY:y,airborne:air}=g
     const k=dt===0?1:1-Math.exp(-dt*6)
@@ -226,6 +228,7 @@ export function createView(g:Journey,host:HTMLElement){
       no.material.map=rejected.get(g.travel)!
       no.position.copy(hitPoint);no.material.opacity=clamp((g.invalid.until-t)*4)
     }
+    drawFruit(g)
     renderer.render(scene,camera)
   }
   function resize(){

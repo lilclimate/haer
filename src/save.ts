@@ -1,8 +1,11 @@
 import {saveKey, spots, start, type Point} from './places'
 import {canStand, canTravel, type Travel} from './world'
 
+import type {Harvest} from './fruit'
+
 type Footing = Point & {yaw:number}
 export type Trip = Footing & {
+  harvest?:Harvest
   version:2
   y:number
   travel:Travel
@@ -47,7 +50,7 @@ export function readTrip(){
       ...restored,travel:valid?travel:'walk' as Travel,
       open:valid&&data.open===true&&travel!=='fly'&&(travel!=='climb'||onLand),
       safe:(!valid||travel==='walk'||travel==='climb'&&onLand)?restored:safe??fallback,
-      cards,help:data.moved!==true&&!cards.size,
+      harvest:data.harvest,cards,help:data.moved!==true&&!cards.size,
       reason:valid?'':safe?'原来的位置不安全，已回到最近的落脚点':'原来的位置不安全，已回到草坡岔路口'
     } as const
   }catch{return 'error'}
