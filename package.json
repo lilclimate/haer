@@ -6,7 +6,8 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "check": "tsc --noEmit",
-    "test": "node tests/logic.mjs && node tests/geography.mjs && node tests/model.mjs && node tests/game.mjs && node tests/language.mjs && node tests/voice.mjs && node tests/boost.mjs"
+    "test:repeat": "node tests/repeat-device.mjs && node tests/repeat.mjs",
+    "test": "node tests/logic.mjs && node tests/geography.mjs && node tests/model.mjs && node tests/game.mjs && node tests/language.mjs && node tests/voice.mjs && node tests/boost.mjs && npm run test:repeat"
   },
   "dependencies": {
     "three": "0.180.0"

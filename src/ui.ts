@@ -1,3 +1,4 @@
+import {setupRepeat} from './repeat'
 import {icons as fruitIcons,names as fruitNames,duration} from './fruit'
 import {chooseLanguage,language,t,type Copy} from './language'
 import {icon,icons,postcard,travelIcons} from './art'
@@ -95,8 +96,10 @@ export function createUI(host:HTMLElement,g:Journey,sound:Sound,render:()=>void)
     </fieldset>
     <label id="boost-setting"><span></span><output></output>
       <input type="range" id="multiplier" min="1" max="5" step="0.5" value="2">
-    </label>`
+    </label>
+    <label id="repeat-setting"><span></span><input id="repeat-enabled" type="checkbox" checked></label>`
   host.append(hud,settings)
+  setupRepeat(host,g,sound,settings)
   const el=(id:string)=>host.querySelector<HTMLElement>('#'+id)!
   const btn=(id:string)=>el(id) as HTMLButtonElement
   const transform=btn('transform'),verb=el('verb'),glyph=el('glyph'),album=btn('album')
@@ -222,6 +225,7 @@ export function createUI(host:HTMLElement,g:Journey,sound:Sound,render:()=>void)
     label(btn('bag-close'),'关闭包裹')
     label(meter,'采摘')
     label(btn('close-settings'),'关闭设置')
+    el('repeat-setting').querySelector('span')!.textContent=t('采摘后跟读')
     el('settings-title').textContent=t('设置')
     settings.querySelector('legend')!.textContent=t('语言')
     for(const value of ['zh','en'])btn('lang-'+value).setAttribute('aria-pressed',String(language===value))
@@ -265,7 +269,7 @@ export function createUI(host:HTMLElement,g:Journey,sound:Sound,render:()=>void)
   }
   function update(){
     updateBoost()
-    updateVoice()
+    if(!document.querySelector('#repeat[open]'))updateVoice()
     if(shownLanguage!==language)refreshLabels()
     // Keep the trigger inside the active dialog for assistive technology.
     const parent=g.waiting?entryPanel:g.album?albumPanel:g.bag?inventory:tools

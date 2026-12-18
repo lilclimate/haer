@@ -1,0 +1,144 @@
+import {chromium} from 'playwright'
+import assert from 'node:assert/strict'
+import {readFileSync,mkdirSync} from 'node:fs'
+mkdirSync('output/repeat',{recursive:true})
+const file=new URL('../哈儿的移动城堡.html',import.meta.url).href
+const browser=await chromium.launch({args:['--enable-unsafe-swiftshader','--use-fake-device-for-media-stream']})
+const errors=[]
+try{
+for(const lang of ['zh','en']){
+  const p=await browser.newPage({offline:true,locale:lang==='zh'?'zh-CN':'en-US',viewport:{width:960,height:720}})
+  p.setDefaultTimeout(8500)
+  p.on('pageerror',e=>errors.push(e.message))
+  p.on('request',r=>{if(/^https?:/.test(r.url()))errors.push(r.url())})
+  p.on('console',m=>{if(m.type()==='error')console.log(m.text().slice(0,160))})
+  await p.addInitScript(()=>{
+    window.requestAnimationFrame=()=>0
+    if(!localStorage['haer.travel.v1']||sessionStorage.reset){
+      delete sessionStorage.reset
+      localStorage['haer.travel.v1']=JSON.stringify({version:2,x:0,z:32,cards:[],travel:'walk',moved:true,
+        harvest:{fruit:[{x:-5,z:32,kind:3},{x:5,z:32,kind:3}],counts:[0,0,0,0]}})
+    }
+    window.tracks=[]
+    window.calls=0
+    window.replies=[]
+    navigator.mediaDevices.getUserMedia=async()=>{
+      calls++
+      if(window.errorName)throw new DOMException('',errorName)
+      const ctx=window.sourceCtx??=new AudioContext()
+      const dest=window.dest=ctx.createMediaStreamDestination()
+      tracks.push(...dest.stream.getTracks())
+      return dest.stream
+    }
+    window.feed=async b64=>{
+      const src=sourceCtx.createBufferSource()
+      src.buffer=await sourceCtx.decodeAudioData(Uint8Array.from(atob(b64),x=>x.charCodeAt(0)).buffer)
+      src.connect(dest)
+      await new Promise(resolve=>{src.onended=resolve;src.start(sourceCtx.currentTime+.14)})
+    }
+    const observe=new MutationObserver(()=>replies.push(document.querySelector('#repeat').dataset.state))
+    addEventListener('DOMContentLoaded',()=>observe.observe(document.querySelector('#repeat'),{attributes:true,attributeFilter:['data-state']}))
+  })
+  const click=id=>p.evaluate(id=>document.getElementById(id).click(),id)
+  const tick=()=>p.evaluate(()=>advanceTime(2100))
+  const read=()=>p.evaluate(()=>JSON.parse(render_game_to_text()))
+  const state=async s=>{
+    try{await p.waitForFunction(s=>document.querySelector('#repeat[open]')?.dataset.state===s,s,{polling:50})}
+    catch(e){console.log(await p.evaluate(()=>[replies,calls,document.querySelector('#repeat').innerText]));throw e}
+  }
+  const stopped=async()=>assert.ok(await p.evaluate(()=>tracks.every(t=>t.readyState==='ended')))
+  const closed=async()=>assert.equal(await p.locator('#repeat').isVisible(),false)
+  const open=async(first=false)=>{
+    if(first)await p.goto(file)
+    else {await p.evaluate(()=>sessionStorage.reset='1');await p.reload()}
+    await p.keyboard.press('Shift')
+    await click('continue')
+  }
+  const pick=async()=>{await click('pick');await tick()}
+  async function submit(k){
+    if(k){
+      const bytes=readFileSync('tests/audio/'+lang+k+'.mp3','base64')
+      await p.evaluate(b=>feed(b),bytes)
+      await p.waitForTimeout(210)
+    }
+    await state('listen')
+    await p.evaluate(()=>{const b=document.querySelector('#answer');b.click();b.click()})
+    await stopped()
+    if(!k||k===4)await p.waitForTimeout(500)
+  }
+  await open(true)
+  assert.ok(await p.isChecked('#repeat-enabled'))
+  await pick()
+  await state('listen')
+  assert.equal(await p.textContent('#word'),lang==='zh'?'苹果':'Apple')
+  assert.equal(await p.evaluate(()=>replies.join(',')),'ready,prompt,listen')
+  await p.screenshot({path:'output/repeat/'+lang+'-listen.png'})
+  await submit(3)
+  await state('win')
+  assert.ok(await p.evaluate(()=>document.querySelector('#repeat').getAnimations({subtree:true}).length>=24))
+  await p.waitForTimeout(350)
+  await p.screenshot({path:'output/repeat/'+lang+'-win.png'})
+  await p.waitForTimeout(1800)
+  await closed()
+  assert.deepEqual((await read()).counts,[0,0,0,1])
+  console.log(lang,'L02 OK')
+  await pick();await state('listen');await submit(4)
+  await state('retry')
+  await click('answer');await state('listen');await submit(3);await state('win')
+  assert.deepEqual((await read()).counts,[0,0,0,2])
+  console.log(lang,'L03 OK')
+  if(lang==='en'){await p.close();continue}
+  await open()
+  await click('gear');await click('repeat-enabled');await click('close-settings')
+  await open();assert.equal(await p.isChecked('#repeat-enabled'),false)
+  await pick();await p.waitForTimeout(1300);await closed()
+  assert.equal(await p.evaluate(()=>calls),0)
+  await click('gear');await click('repeat-enabled');await click('close-settings')
+  await open();assert.ok(await p.isChecked('#repeat-enabled'))
+  console.log('L01 OK')
+  await pick();await state('listen');await submit(4);await state('retry');await click('skip')
+  await closed();await stopped()
+  await p.keyboard.down('ArrowUp');await tick();await p.keyboard.up('ArrowUp')
+  assert.notEqual((await read()).player.z,32)
+  await p.reload();await click('continue');await closed()
+  assert.equal((await read()).counts[3],1)
+  console.log('L04 OK')
+  await open();await pick();await state('listen');await submit();await state('retry')
+  assert.match(await p.textContent('#repeat p'),/没听清/)
+  await click('answer');await state('listen');await submit();await state('retry');await click('skip')
+  console.log('L05 OK')
+  for(const name of ['NotFoundError','NotAllowedError']){
+    await open();await p.evaluate(n=>window.errorName=n,name)
+    for(let i=1;i<=2;i++){
+      await pick();await p.waitForTimeout(1400);await closed()
+      assert.equal((await read()).counts[3],i)
+      if(name==='NotFoundError')assert.equal((await read()).note==='没有找到麦克风',i===1)
+    }
+    if(name==='NotAllowedError')assert.equal(await p.evaluate(()=>calls),1)
+    assert.ok(await p.isChecked('#repeat-enabled'))
+    console.log(name==='NotFoundError'?'L06 OK':'L07 OK')
+  }
+  await open();await pick();await state('listen')
+  await p.evaluate(()=>{const slice=Float32Array.prototype.slice;Float32Array.prototype.slice=function(...args){
+    if(this.length===128000){Float32Array.prototype.slice=slice;return {get length(){throw Error("fault")},fill(){}}}
+    return slice.apply(this,args)
+  }})
+  await click('answer');await state('fault');await click('skip');await closed();await stopped()
+  console.log('L08 OK')
+  await open();await pick();await state('listen')
+  await p.evaluate(()=>window.dispatchEvent(new PageTransitionEvent('pagehide')))
+  await stopped();await closed()
+  assert.deepEqual(await p.evaluate(()=>Object.keys(localStorage).sort()),['haer.repeat.v1','haer.travel.v1'])
+  console.log('L09 OK')
+  await open();await pick();await click('sound');await click('sound')
+  await p.waitForTimeout(1200);await closed()
+  await pick();await state('listen')
+  const before=await read()
+  await p.mouse.click(75,400);await p.keyboard.down('ArrowUp');await tick();await p.keyboard.up('ArrowUp')
+  assert.deepEqual((await read()).player,before.player)
+  await state('listen');await click('skip');await stopped()
+  console.log('L10 OK')
+  await p.close()
+}
+assert.deepEqual(errors,[])
+}finally{await browser.close()}

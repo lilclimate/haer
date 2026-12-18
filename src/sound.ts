@@ -58,6 +58,9 @@ export class Sound {
       this.motor.start();this.blades.start();air.start()
     }catch{this.ctx=undefined}
   }
+  quiet(value:boolean){
+    this.master?.gain.setTargetAtTime(value||this.muted?0:.54,this.ctx!.currentTime,.02)
+  }
   mute(){
     this.muted=!this.muted
     this.voice.mute(this.muted)

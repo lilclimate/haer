@@ -31,13 +31,14 @@ function launch(){
   }
   function render(){view.draw();sync()}
   function step(dt:number){
+    if(document.querySelector('#repeat[open]'))return
     const n=Math.max(1,Math.ceil(dt*60))
     for(let j=0;j<n;j++)g.tick(dt/n)
   }
   const keys=new Set([...Object.keys(movement),...Object.keys(travelKeys),'Space','KeyF','Escape'])
   window.addEventListener('pointerdown',()=>sound.unlock(),{capture:true})
   window.addEventListener('keydown',e=>{
-    if(document.querySelector('#settings[open]')||e.altKey||e.ctrlKey||e.metaKey)return
+    if(document.querySelector('dialog[open]')||e.altKey||e.ctrlKey||e.metaKey)return
     sound.unlock()
     if(!keys.has(e.code))return
     e.preventDefault()

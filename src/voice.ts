@@ -9,6 +9,7 @@ export class Voice {
   private source?:AudioBufferSourceNode
   private pending:Line[]=[]
   private ctx?:AudioContext
+  ended?:(key:Line,played:boolean)=>void
   muted=false
   private lang=language
 
@@ -54,21 +55,22 @@ export class Voice {
     const ctx=this.ctx
     if(!ctx)return
     const node=this.source=ctx.createBufferSource()
-    const next=()=>{
+    const next=(played:boolean)=>{
       if(this.source!==node)return
       node.disconnect()
       this.source=undefined
       this.current=this.pending.shift()
-      if(this.current)this.start(this.current)
+      this.ended?.(line,played)
+      if(this.current&&!this.source)this.start(this.current)
     }
     const bytes=Uint8Array.from(atob(clips[line][language]),c=>c.charCodeAt(0))
     ctx.decodeAudioData(bytes.buffer).then(buffer=>{
       // Muting or switching while decoding invalidates the previous source.
       if(this.source!==node)return
       node.buffer=buffer
-      node.onended=next
+      node.onended=()=>next(true)
       node.connect(ctx.destination)
       node.start()
-    }).catch(next)
+    }).catch(()=>next(false))
   }
 }
