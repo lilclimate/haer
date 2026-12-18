@@ -74,6 +74,40 @@ function toggle(game) {
   advance(game,2)
 }
 
+test('F02 每次交替承重都触发机械声与排烟，真正停步时只喘一次',()=>{
+  for(const climbing of [false,true]){
+    const g=climbing?at(climbBases[0]):new Journey()
+    if(climbing)change(g,'climb')
+    const cues=track(g),key=climbing?'ArrowLeft':'ArrowUp'
+    g.press(key)
+    advance(g,2.35)
+    const beats=Math.floor(g.distance/1.1)
+    assert.ok(beats>=3)
+    assert.equal(cues(climbing?'grip':'step').length,beats)
+    assert.equal(cues('steam').length,beats)
+    assert.equal(cues('exhale').length,0)
+    g.release(key)
+    const atRest=g.time
+    g.release(key);g.halt();advance(g,3)
+    assert.equal(cues('exhale').length,1)
+    assert.equal(g.stoppedAt,atRest)
+    assert.equal(Object.hasOwn(JSON.parse(saved),'stoppedAt'),false)
+    assert.equal(resume().stoppedAt,-Infinity)
+  }
+})
+
+test('F03 水面划行和飞行停下时不会误播落脚和停步声',()=>{
+  for(const mode of ['swim','fly']){
+    const g=at(mode==='swim'?beaches[0].land:start)
+    change(g,mode)
+    const cues=track(g)
+    g.press('ArrowRight');advance(g,1.5);g.release('ArrowRight')
+    assert.ok(g.distance>1.1)
+    for(const cue of ['grip','exhale','step','steam'])assert.deepEqual(cues(cue),[])
+    assert.equal(cues('paddle').length,mode==='swim'?Math.floor(g.distance/1.1):0)
+  }
+})
+
 test('A02–A03 键盘斜走等速，按键接管鼠标路线，松开不恢复',()=>{
   const game=new Journey()
   assert.deepEqual(game.pos,start)

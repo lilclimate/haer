@@ -105,12 +105,14 @@ export function createView(g:Journey,host:HTMLElement){
   const beacon=targets.get('fly')!
   beacon.material.depthTest=false;beacon.renderOrder=8
   const sole=discMap(c=>{
-    c.fillStyle='#734428'
-    for(const y of [-88,-53,-18,17,65]){
-      c.beginPath();c.roundRect(-54,y,108,27,8);c.fill()
+    c.strokeStyle='#734428';c.lineCap='round'
+    for(const [x,y] of [[-76,-61],[0,-98],[76,-61],[0,66]]){
+      c.lineWidth=19
+      c.beginPath();c.moveTo(0,0);c.lineTo(x,y);c.stroke()
     }
+    c.fillStyle='#734428';round(c,26);c.fill()
   })
-  const trail=Array.from({length:12},()=>({mesh:decal(sole,.784),at:-10}))
+  const trail=Array.from({length:12},()=>({mesh:decal(sole,1.08),at:-10}))
   const imprint=new T.Vector3()
   let nextPrint=0
   function tracks(){
@@ -118,7 +120,7 @@ export function createView(g:Journey,host:HTMLElement){
       if(!landed||g.travel!=='walk'||g.change)continue
       const mark=trail[nextPrint++%trail.length]
       foot.getWorldPosition(imprint)
-      lay(mark.mesh,imprint.x,imprint.z,.033,g.yaw)
+      lay(mark.mesh,imprint.x,imprint.z,.033,g.yaw+foot.rotation.y)
       mark.at=g.time
     }
     for(const {mesh,at} of trail){

@@ -7,7 +7,8 @@ import {readTrip,type Trip} from './save'
 // equipment stays selected until the new one can support the castle.
 export type Mode = 'idle'|'walking'|'opening'|'viewing'|'closing'
 type Change = {from:Travel,to:Travel,progress:number,duration:number,origin:Point,end:Point,yaw:number,turn:number}
-export type Cue = 'step'|'steam'|'claws'|'grip'|'inflate'|'paddle'|'splash'|'rotor'|'open'|'close'|'slide'|'lock'|'land'|'card'|'all'|'page'|'spot'|'hint'
+export type Cue = 'step'|'steam'|'exhale'|'claws'|'grip'|'inflate'|'paddle'|'splash'|'rotor'|'open'|'close'|'slide'|'lock'|'land'|'card'|'all'|'page'|'spot'|'hint'
+export const stepLength=1.1
 export const movement:Record<string,[number,number]>={
   ArrowUp:[0,-1],KeyW:[0,-1],ArrowDown:[0,1],KeyS:[0,1],
   ArrowLeft:[-1,0],KeyA:[-1,0],ArrowRight:[1,0],KeyD:[1,0]
@@ -27,6 +28,13 @@ export class Journey {
   private byBank=false
   path:Point[]=[]
   time=0;distance=0;openness=0;elapsed=0
+  stoppedAt=-Infinity
+  private pivotDistance=0
+  // Turning on the spot needs short alternating steps. Keep the path
+  // distance independent for navigation, the paddle wheels and saves.
+  get stepDistance(){
+    return this.travel==='walk'||this.travel==='climb'?this.distance+this.pivotDistance:this.distance
+  }
   locked=-1;album=false;albumPage=1;detail=-1;cards=new Set<number>()
   failed=false;help=true;message='';messageUntil=0
   private stable?:Trip
@@ -125,6 +133,10 @@ export class Journey {
   ignoreHeld(){for(const k of this.held)this.blocked.add(k)}
   halt(saveAtRest=false){
     this.path=[]
+    if(this.mode==='walking'&&(this.travel==='walk'||this.travel==='climb')){
+      this.stoppedAt=this.time
+      this.cue('exhale',-1)
+    }
     if(this.mode==='walking'||saveAtRest){this.mode='idle';this.save()}
   }
   openAlbum(){
@@ -309,8 +321,17 @@ export class Journey {
     const climbing=this.travel==='climb'
     const wasSafe=climbing&&canStand(this.x,this.z),willBeSafe=climbing&&canStand(nx,nz)
     if(wasSafe&&!willBeSafe)this.save()
+    const foot=Math.floor(this.stepDistance/stepLength)
     const turn=Math.atan2(-dx,-dz)-this.yaw
-    this.yaw+=Math.atan2(Math.sin(turn),Math.cos(turn))*(1-Math.exp(-dt*13))
+    let rotation=Math.atan2(Math.sin(turn),Math.cos(turn))*(1-Math.exp(-dt*13))
+    if(this.travel==='walk'||climbing){
+      // Translation follows the key immediately. Limit only the turn rate
+      // so a planted pair can pivot before the next pair lands.
+      const angle=Math.min(Math.abs(rotation),dt*4.5)
+      rotation=Math.sign(rotation)*angle
+      this.pivotDistance+=1.72*Math.max(0,angle-dt*.74)
+    }
+    this.yaw+=rotation
     this.x=nx;this.z=nz;this.mode='walking';this.help=false
     if(!wasSafe&&willBeSafe)this.save()
     if(this.travel==='swim'){
@@ -318,11 +339,12 @@ export class Journey {
       if(bank&&!this.byBank)this.notify('沿岸找一找浅色沙滩')
       this.byBank=bank
     }
-    const foot=Math.floor(this.distance/1.1)
     this.distance+=step
-    if(Math.floor(this.distance/1.1)!==foot){
-      if(this.travel==='walk'){this.cue('step',-1);if(foot%2===0)this.cue('steam',-1)}
-      if(climbing)this.cue('grip',-1)
+    if(Math.floor(this.stepDistance/stepLength)!==foot){
+      if(this.travel==='walk'||climbing){
+        this.cue(climbing?'grip':'step',-1)
+        this.cue('steam',-1)
+      }
       if(this.travel==='swim')this.cue('paddle',-1)
     }
     if(this.hint!==oldHint&&this.hint>=0)this.cue('hint',this.hint)

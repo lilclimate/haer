@@ -78,12 +78,24 @@ export class Sound {
   }
   play=(cue:Cue,id:number)=>{
     if(!this.ctx||this.muted)return
+    if(cue==='step'||cue==='grip'){
+      // The loose panels ring right after touchdown. The jaw follows.
+      this.tone(246,.162,.053,.032,167,'triangle')
+      this.tone(364,.192,.035,.042,299)
+      this.air(2170,.071,.13,.113)
+      this.tone(780,.083,.032,.129,486,'triangle')
+    }
     switch(cue){
       case 'step':case 'land':
         this.tone(115,.28,.29,0,45);this.air(560,.2,.37)
         if(this.snow>.01){this.air(2600,.32,.47*this.snow);this.air(4550,.16,.23*this.snow,.095)}
         this.tone(410,.1,.067,.048,275,'triangle');break
-      case 'steam':this.air(2900,.52,.128,.06);break
+      case 'steam':this.air(2460,.301,.095,.038);break
+      case 'exhale':
+        this.air(930,.72,.196,.066)
+        this.air(1650,.55,.103,.155)
+        this.tone(145,.33,.061,.125,62)
+        break
       case 'claws':case 'rotor':
         this.air(850,.55,.21)
         for(let i=0;i<3;i++)this.tone(510+i*157,.15,.065,i*.115,355,'triangle')
