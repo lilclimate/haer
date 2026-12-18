@@ -11,6 +11,7 @@ function launch(){
   const host=document.querySelector<HTMLElement>('#game')!
   const g=new Journey(),sound=new Sound()
   g.cue=sound.play
+  g.speak=sound.voice.say
   const view=createView(g,host)
   const ui=createUI(host,g,sound,render)
   const landmarks=[
@@ -94,4 +95,9 @@ try{launch()}catch(error){
   const errorText=document.createElement('article')
   errorText.textContent=t('城堡暂时无法出发。请用支持 WebGL 2 的电脑浏览器打开，并开启硬件加速。')
   document.body.replaceChildren(errorText)
+  const sound=new Sound()
+  sound.voice.say('城堡暂时无法出发。请用支持 WebGL 2 的电脑浏览器打开，并开启硬件加速。')
+  const unlock=()=>sound.unlock()
+  window.addEventListener('pointerdown',unlock,{once:true})
+  window.addEventListener('keydown',unlock,{once:true})
 }

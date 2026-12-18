@@ -44,6 +44,7 @@ export class Journey {
   savedUntil=0
   newCard=-1;cardTime=0;invalid:(Point & {until:number})|null=null
   held=new Set<string>();blocked=new Set<string>()
+  speak:(key:Copy,queue?:boolean)=>void=()=>{}
   cue:(c:Cue,spot:number)=>void=()=>{}
   get pos(){return {x:this.x,z:this.z}}
   get region(){
@@ -129,7 +130,10 @@ export class Journey {
       this.previous=data;this.failed=false
     }catch{this.failed=true;this.savedUntil=0}
   }
-  notify(text:Copy,seconds=1.6){this.message=text;this.messageUntil=this.time+seconds}
+  notify(text:Copy,seconds=1.6){
+    if(this.message!==text||this.messageUntil<=this.time)this.speak(text)
+    this.message=text;this.messageUntil=this.time+seconds
+  }
   resetKeys(){this.held.clear();this.blocked.clear()}
   ignoreHeld(){for(const k of this.held)this.blocked.add(k)}
   halt(saveAtRest=false){
@@ -203,6 +207,8 @@ export class Journey {
       if(c.to==='walk')this.cue('land',-1)
     }
     if(c.progress<1-1e-7)return
+    this.speak(c.from==='fly'?(c.to==='swim'?'已降落到水面':'已降落到地面'):
+      ({walk:'开始行走啦',fly:'我们起飞啦',swim:'开始游泳啦',climb:'开始爬山啦'} as const)[c.to])
     this.travel=c.to;this.change=null;this.ignoreHeld();this.byBank=false
     if(c.origin.x!==c.end.x||c.origin.z!==c.end.z)this.help=false
     this.save()
@@ -256,7 +262,9 @@ export class Journey {
         if(from!==to&&(to==='cloud'||from==='cloud'))this.notify('选起飞，飞到对面吧')
         else if(isWater(p.x,p.z)||from!==to&&(from==='island'||to==='island'))this.notify('先在岸边的沙滩选游泳吧')
         else if(isMountain(p.x,p.z))this.notify('先在山脚选爬山吧')
+        else this.speak('这里暂时无法到达')
       }else if(this.travel==='swim')this.notify('沿岸找一找浅色沙滩')
+      else this.speak('这里暂时无法到达')
     }
   }
   tick(dt:number){
@@ -281,6 +289,8 @@ export class Journey {
         const id=this.locked
         const earned=id>=0&&!this.cards.has(id)
         if(earned)this.cards.add(id)
+        if(!earned)this.speak('阳台打开啦')
+        else if(this.cards.size<spots.length)this.speak('阳台打开啦，收到一张新明信片')
         this.save()
         if(id>=0)this.cue('spot',id)
         if(earned){
@@ -296,6 +306,7 @@ export class Journey {
       this.openness=Math.max(0,this.openness-dt/2)
       if(prev>.55&&this.openness<=.55)this.cue('open',-1)
       if(this.openness<=1e-7){
+        this.speak('阳台收好啦')
         this.openness=0;this.mode='idle';this.ignoreHeld()
         this.cue(this.travel==='swim'?'lock':'land',-1);this.save()
       }

@@ -95,6 +95,7 @@ export function createUI(host:HTMLElement,g:Journey,sound:Sound,render:()=>void)
   for(const value of ['zh','en'] as const){
     btn('lang-'+value).onclick=()=>{
       chooseLanguage(value)
+      sound.voice.switchLanguage()
       update()
     }
   }
@@ -103,6 +104,7 @@ export function createUI(host:HTMLElement,g:Journey,sound:Sound,render:()=>void)
   el('retry').onclick=()=>{
     g.retry()
     retried=g.entry==='error'
+    if(retried)sound.voice.say('还是读不到上次的旅行，请稍后再试')
     render()
   }
   const audio=btn('sound'),arrow=el('player-arrow'),discoveries=el('discoveries')
@@ -164,7 +166,36 @@ export function createUI(host:HTMLElement,g:Journey,sound:Sound,render:()=>void)
     el('temporary').textContent=t('临时游玩')
     el('unreadable').querySelector('small')!.textContent=t('临时游玩不会保存，也不会覆盖原来的进度')
   }
+  // These transitions are independent of label redraws and animation frames.
+  let entryVoice='',guided=false,near=-1,saving=false,failed=false
+  function updateVoice(){
+    const say=sound.voice.say
+    if(entryVoice!==g.entry){
+      entryVoice=g.entry
+      if(g.entry==='resume')say('继续上次的旅行吧')
+      if(g.entry==='error'){
+        say('暂时读不到上次的旅行')
+        say('临时游玩不会保存，也不会覆盖原来的进度',true)
+      }
+      if(g.entry==='temporary')say('临时游玩 · 进度不会保存')
+      if(!g.waiting&&g.messageUntil>g.time)say(g.message)
+    }
+    if(!guided&&g.help&&g.canMove&&g.messageUntil<=g.time){
+      guided=true
+      say('用方向键移动，或点击目的地',true)
+    }
+    if(g.hint!==near&&!g.album&&!g.busy){
+      near=g.hint
+      if(near>=0)say('可以打开阳台看看啦',true)
+    }
+    if(g.failed&&!failed)say('这次旅行还没保存好',true)
+    failed=g.failed
+    const visible=g.savedUntil>g.time
+    if(visible&&!saving)say('已保存',true)
+    saving=visible
+  }
   function update(){
+    updateVoice()
     if(shownLanguage!==language)refreshLabels()
     // Keep the trigger inside the active dialog for assistive technology.
     const parent=g.waiting?entryPanel:g.album?albumPanel:tools

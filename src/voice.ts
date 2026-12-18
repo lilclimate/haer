@@ -1,0 +1,74 @@
+import {language,type Copy} from './language'
+import clips from './voices.json'
+
+type Line=keyof typeof clips
+
+// Only the line identity survives a language change. Each source is single-use.
+export class Voice {
+  private current?:Line
+  private source?:AudioBufferSourceNode
+  private pending:Line[]=[]
+  private ctx?:AudioContext
+  muted=false
+  private lang=language
+
+  unlock(ctx:AudioContext){
+    this.ctx=ctx
+    if(this.current&&!this.source)this.start(this.current)
+  }
+  private stop(){
+    const old=this.source
+    this.source=undefined
+    if(old){
+      old.onended=null
+      if(old.buffer)old.stop()
+      old.disconnect()
+    }
+  }
+  mute(value:boolean){
+    this.muted=value
+    if(value){
+      this.stop()
+      this.current=undefined
+      this.pending=[]
+    }
+  }
+  switchLanguage(){
+    if(this.lang===language)return
+    this.lang=language
+    if(this.current)this.start(this.current)
+  }
+  say=(key:Copy,queue=false)=>{
+    if(this.muted||!Object.hasOwn(clips,key))return
+    const line=key as Line
+    if(queue&&this.current){
+      if(line!==this.current&&!this.pending.includes(line))this.pending.push(line)
+      return
+    }
+    this.pending=[]
+    this.start(line)
+  }
+  private start(line:Line){
+    this.stop()
+    this.current=line
+    const ctx=this.ctx
+    if(!ctx)return
+    const node=this.source=ctx.createBufferSource()
+    const next=()=>{
+      if(this.source!==node)return
+      node.disconnect()
+      this.source=undefined
+      this.current=this.pending.shift()
+      if(this.current)this.start(this.current)
+    }
+    const bytes=Uint8Array.from(atob(clips[line][language]),c=>c.charCodeAt(0))
+    ctx.decodeAudioData(bytes.buffer).then(buffer=>{
+      // Muting or switching while decoding invalidates the previous source.
+      if(this.source!==node)return
+      node.buffer=buffer
+      node.onended=next
+      node.connect(ctx.destination)
+      node.start()
+    }).catch(next)
+  }
+}

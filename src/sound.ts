@@ -1,3 +1,4 @@
+import {Voice} from './voice'
 import type {Cue, Journey} from './game'
 import {regions} from './places'
 
@@ -11,6 +12,7 @@ const hz=(note:number)=>440*2**((note-69)/12)
 
 export class Sound {
   ctx?:AudioContext
+  voice=new Voice()
   muted=false
   private buffer!:AudioBuffer
   private master!:GainNode
@@ -52,11 +54,13 @@ export class Sound {
       air.connect(low).connect(pulse).connect(this.rotor)
       const hum=c.createGain();hum.gain.value=.11
       this.motor=c.createOscillator();this.motor.connect(hum).connect(this.rotor)
+      this.voice.unlock(c)
       this.motor.start();this.blades.start();air.start()
     }catch{this.ctx=undefined}
   }
   mute(){
     this.muted=!this.muted
+    this.voice.mute(this.muted)
     if(!this.muted)this.unlock()
     this.master?.gain.setTargetAtTime(this.muted?0:.54,this.ctx!.currentTime,.05)
   }

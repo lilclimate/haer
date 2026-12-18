@@ -1,12 +1,16 @@
-# 哈儿的移动城堡 · v1.3
+# 哈儿的移动城堡 · v1.4
 
-用电脑双击 [哈儿的移动城堡.html](./哈儿的移动城堡.html) 就能玩。建议用支持 WebGL 2 的 Chrome 或 Edge，开启硬件加速。画面、音效、音乐和明信片都在文件里，游玩时无需联网或安装 Node.js。第一次点击或按键后开始播放声音。
+用电脑双击 [哈儿的移动城堡.html](./哈儿的移动城堡.html) 就能玩。建议用支持 WebGL 2 的 Chrome 或 Edge，开启硬件加速。画面、中英文语音、音效、音乐和明信片都在文件里，游玩时无需联网或安装 Node.js。第一次点击或按键后开始播放声音。
 
 这次换上了四条反弯的机械腿。按住向下的方向键，让城堡朝你走几步，看看铁颌、侧鳍和尾巴怎样跟着脚步动。松开按键，城堡会轻轻蹲一下，吐一团烟。原来的六区、十二张明信片和存档都能接着用。
 
+## 语音提示
+
+第一次点击或按键后，游戏会用当前语言说出操作引导、变形结果和提示。靠近风景时可以听到打开阳台的提醒。按住方向键不会反复播报。点右上角的小喇叭可一起关闭语音、音乐和音效，重新打开后只播放新提示。
+
 ## 切换语言 · Language
 
-点右上角的齿轮，选择「中文」或「English」，再点 × 关闭。游戏中、相册里、继续游戏页和读档失败页都可以切换。地图、提示和明信片会立即更新，旅行进度保持不变。
+点右上角的齿轮，选择「中文」或「English」，再点 × 关闭。游戏中、相册里、继续游戏页和读档失败页都可以切换。地图、提示和明信片会立即更新，旅行进度保持不变。正在播放的语音立即切换到新语言，从头说一遍。
 
 Select the gear in the top right, choose **English** or **中文**, then select × to return. You can also switch languages in the album, on the Continue screen, or if your trip fails to load.
 
@@ -65,6 +69,7 @@ node tests/reopen.mjs
 - 模型测试用同一座城堡拍正面、侧面、背面、斜俯、脸部和腿部，检查尺寸、用色、支撑脚、爪尖、转弯、停步与变形间距。截图在 `output/model/`。
 - 断网 Chromium 打开成品，测试键鼠、声音信号、相册、地图和续玩。四种走法的实机图是 `output/qa/` 下的 `walking.png`、`climb.png`、`swimming.png` 和 `flight.png`。同名 JSON 记录截图时的游戏状态。
 - `npm test` 包含 H01–H08。也可运行 `node tests/language.mjs` 单独检查语言包，或追加编号筛选场景，如 `node tests/language.mjs H03 H04`。截图保存在 `output/language/`。
+- 运行 `node tests/voice.mjs` 可单独复验 I01–I06，已包含在 `npm test` 中。普通构建直接使用内置语音，无需安装语音工具。
 - 重启测试使用独立临时浏览器配置，多次完全关闭 Chrome 后重开。已安装 Edge 时也可以执行 `node tests/reopen.mjs msedge`。
 - `window.render_game_to_text()` 返回当前游戏状态。入口字段 `entry` 区分游玩、等待继续、读取失败和临时游玩，`albumPage` 从 1 开始。用 `window.advanceTime(ms)` 推进游戏，入口等待或相册打开时世界暂停。
 

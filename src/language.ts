@@ -1,6 +1,22 @@
 // Chinese source strings double as catalogue keys. The game retains the key
 // until a message expires, so changing language never restarts its timer.
-const english={
+export const voiceLines={
+  '用方向键移动，或点击目的地':'Use the arrow keys or click a destination.',
+  '可以打开阳台看看啦':'Open the balcony to enjoy the view.',
+  '开始行走啦':'Walking now.',
+  '开始爬山啦':'Ready to climb.',
+  '开始游泳啦':'Ready to swim.',
+  '我们起飞啦':'We’re airborne!',
+  '已降落到地面':'Landed on the ground.',
+  '已降落到水面':'Landed on the water.',
+  '阳台打开啦':'The balcony is open.',
+  '阳台收好啦':'The balcony is closed.',
+  '阳台打开啦，收到一张新明信片':'Balcony open! You got a new postcard.',
+  '继续上次的旅行吧':'Continue your last trip.',
+  '这里暂时无法到达':'You can’t reach that spot.',
+}
+export const english={
+  ...voiceLines,
   '':'',
   '哈儿的移动城堡':"Haer's Moving Castle",
   '城堡暂时无法出发。请用支持 WebGL 2 的电脑浏览器打开，并开启硬件加速。':'The castle can’t start. Use a desktop browser with WebGL 2 and turn on hardware acceleration.',
