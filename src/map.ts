@@ -1,3 +1,4 @@
+import {t,language} from './language'
 import {motifs} from './art'
 import {spots} from './places'
 import {beaches,bounds,coastZ,paths,summit,snowBase} from './world'
@@ -79,10 +80,10 @@ export function mapArt(){
 // move a pin when a neighbouring badge or the live arrow would cover it.
 const badges=new WeakMap<HTMLElement,{key:string,order:number[],positions:{x:number,z:number}[]}>()
 export function updatePins(node:HTMLElement,cards:Set<number>,x:number,z:number){
-  const ids=[...cards],key=ids.join(',')
+  const ids=[...cards],key=language+ids.join(',')
   let layout=badges.get(node)
   if(!layout||layout.key!==key){
-    node.innerHTML=ids.map(id=>`<g class="map-spot" data-spot="${id}"><title>${spots[id].name}</title>
+    node.innerHTML=ids.map(id=>`<g class="map-spot" data-spot="${id}"><title>${t(spots[id].name)}</title>
       <path stroke="#6c4127" stroke-width="4" fill="none"/>
       <g><circle r="33" fill="#fff7ce" stroke="#753c21" stroke-width="5"/>
       <g transform="translate(-28 -28) scale(.875)">${motifs[id]}</g></g></g>`).join('')

@@ -1,3 +1,4 @@
+import type {Copy} from './language'
 import {areas, near, regions, start, spots, saveKey, smooth, type Point} from './places'
 import {canStand, canTravel, flightHeight, heightAt, isMountain, isWater, landingAt, nearBank, shoreTransfer, surface, type Travel} from './world'
 import {route} from './nav'
@@ -36,7 +37,7 @@ export class Journey {
     return this.travel==='walk'||this.travel==='climb'?this.distance+this.pivotDistance:this.distance
   }
   locked=-1;album=false;albumPage=1;detail=-1;cards=new Set<number>()
-  failed=false;help=true;message='';messageUntil=0
+  failed=false;help=true;message:Copy='';messageUntil=0
   private stable?:Trip
   private previous=''
   private nextSave=5
@@ -77,7 +78,7 @@ export class Journey {
     const ground=Math.max(0,heightAt(this.x,this.z))
     return this.airborne ? ground+(flightHeight(this.x,this.z)-ground)*this.airborne : ground
   }
-  get balconyReason(){
+  get balconyReason():Copy{
     if(this.travel==='fly')return '先降落，再打开阳台'
     if(this.travel==='climb'&&!canStand(this.x,this.z))return '爬到平地再打开阳台吧'
     return ''
@@ -128,7 +129,7 @@ export class Journey {
       this.previous=data;this.failed=false
     }catch{this.failed=true;this.savedUntil=0}
   }
-  notify(text:string,seconds=1.6){this.message=text;this.messageUntil=this.time+seconds}
+  notify(text:Copy,seconds=1.6){this.message=text;this.messageUntil=this.time+seconds}
   resetKeys(){this.held.clear();this.blocked.clear()}
   ignoreHeld(){for(const k of this.held)this.blocked.add(k)}
   halt(saveAtRest=false){
@@ -153,7 +154,7 @@ export class Journey {
     else {this.album=false;this.ignoreHeld()}
     this.cue('page',-1)
   }
-  reason(action:Travel){
+  reason(action:Travel):Copy{
     if(this.mode==='viewing')return '先收起阳台，再出发'
     if(this.travel==='fly'){
       if(action!=='fly')return '先降落吧'

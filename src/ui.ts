@@ -1,3 +1,4 @@
+import {chooseLanguage,language,t,type Copy} from './language'
 import {icon,icons,postcard,travelIcons} from './art'
 import {mapArt,updatePins} from './map'
 import {areas,spots,clamp,smooth} from './places'
@@ -7,29 +8,35 @@ import type {Sound} from './sound'
 import type {Travel} from './world'
 
 const ways:Travel[]=['walk','climb','swim','fly']
-const names={walk:'行走',climb:'爬山',swim:'游泳',fly:'飞行'}
+const names={walk:'行走',climb:'爬山',swim:'游泳',fly:'飞行'} as const
 
 export function createUI(host:HTMLElement,g:Journey,sound:Sound,render:()=>void){
   const hud=document.createElement('div')
   hud.id='hud'
   hud.innerHTML=`
-    <div id="minimap" role="img" aria-label="旅行地图">
+    <div id="minimap" role="img">
       ${mapArt()}
       <div id="region"></div>
     </div>
     <div id="tools">
-      <button id="sound" class="paper round" aria-label="静音"></button>
-      <button id="album" class="paper">${icons.album}<span>旅行相册</span><b id="count"></b></button>
+      <button id="gear" class="paper round" aria-haspopup="dialog" aria-controls="settings">
+        <svg viewBox="0 0 32 32" aria-hidden="true" fill="none" stroke="currentColor">
+          <circle cx="16" cy="16" r="9" stroke-width="5"/>
+          <circle cx="16" cy="16" r="12" stroke-width="6" stroke-dasharray="5 4.425"/>
+        </svg>
+      </button>
+      <button id="sound" class="paper round"></button>
+      <button id="album" class="paper">${icons.album}<span></span><b id="count"></b></button>
     </div>
-    <div id="saved" role="status" hidden>✓ 已保存</div>
-    <div id="warning" role="alert" hidden>这次旅行还没保存好</div>
+    <div id="saved" role="status" hidden></div>
+    <div id="warning" role="alert" hidden></div>
     <div id="guide" class="paper">
-      <div class="arrows" aria-hidden="true">${[0,-90,180,90].map(turn=>`<i><svg viewBox="0 0 20 20" style="transform:rotate(${turn}deg)"><path d="M10 16V4M5 9L10 4L15 9" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/></svg></i>`).join('')}</div><span>方向键移动</span>
-      <em></em>${icons.mouse}<span>点击目的地</span>
+      <div class="arrows" aria-hidden="true">${[0,-90,180,90].map(turn=>`<i><svg viewBox="0 0 20 20" style="transform:rotate(${turn}deg)"><path d="M10 16V4M5 9L10 4L15 9" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/></svg></i>`).join('')}</div><span></span>
+      <em></em>${icons.mouse}<span></span>
     </div>
-    <div id="travel" role="group" aria-label="移动方式">
+    <div id="travel" role="group">
       ${ways.map((way,i)=>`<button id="${way}" aria-keyshortcuts="${i+1}">
-        <kbd>${i+1}</kbd>${travelIcons[way]}<span>${names[way]}</span>
+        <kbd>${i+1}</kbd>${travelIcons[way]}<span></span>
         <i class="change-progress"></i>
       </button>`).join('')}
     </div>
@@ -37,44 +44,65 @@ export function createUI(host:HTMLElement,g:Journey,sound:Sound,render:()=>void)
       <div id="local" class="paper" hidden></div>
       <button id="transform">
         <span id="glyph"></span><strong id="verb"></strong>
-        <kbd>空格</kbd>
+        <kbd></kbd>
         <svg viewBox="0 0 120 120" class="ring"><circle id="progress" cx="60" cy="60" r="55" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100"/></svg>
       </button>
     </div>
     <div id="message" role="status" hidden></div>
     <div id="earned" hidden></div>
     <div id="journal" hidden>
-      <section role="dialog" aria-label="旅行相册" aria-modal="true">
-        <button class="paper round" id="back" aria-label="返回">${icons.back}</button>
+      <section role="dialog" aria-modal="true">
+        <button class="paper round" id="back">${icons.back}</button>
         <div id="pages"></div>
       </section>
     </div>
     <div id="entry" hidden>
       <section role="dialog" aria-modal="true" aria-labelledby="title">
-        <header>${icons.leaf}<h1 id="title">哈儿的移动城堡</h1>${icons.leaf}</header>
+        <header>${icons.leaf}<h1 id="title"></h1>${icons.leaf}</header>
         <div id="resume">
           <p id="summary"></p>
-          <button id="continue">继续游戏</button>
+          <button id="continue"></button>
         </div>
         <div id="unreadable">
-          <p role="alert">暂时读不到上次的旅行</p>
-          <div><button id="retry">重试</button><button id="temporary" class="paper">临时游玩</button></div>
-          <small>临时游玩不会保存，也不会覆盖原来的进度</small>
+          <p role="alert"></p>
+          <div><button id="retry"></button><button id="temporary" class="paper"></button></div>
+          <small></small>
         </div>
       </section>
     </div>`
-  host.append(hud)
-  const el=(id:string)=>hud.querySelector<HTMLElement>('#'+id)!
+  const settings=document.createElement('dialog')
+  settings.id='settings'
+  settings.setAttribute('aria-labelledby','settings-title')
+  settings.innerHTML=`
+    <header><h1 id="settings-title"></h1>
+      <button class="paper round" id="close-settings">×</button>
+    </header>
+    <fieldset><legend></legend>
+      <button class="paper" lang="zh-CN" id="lang-zh">中文</button>
+      <button class="paper" lang="en" id="lang-en">English</button>
+    </fieldset>`
+  host.append(hud,settings)
+  const el=(id:string)=>host.querySelector<HTMLElement>('#'+id)!
   const btn=(id:string)=>el(id) as HTMLButtonElement
   const transform=btn('transform'),verb=el('verb'),glyph=el('glyph'),album=btn('album')
   const count=el('count'),progress=el('progress'),local=el('local'),guide=el('guide'),journal=el('journal')
   const region=el('region'),pages=el('pages'),message=el('message'),earned=el('earned'),warning=el('warning')
   const saved=el('saved'),entry=el('entry')
+  const gear=btn('gear')
+  let retried=false
+  gear.onclick=()=>settings.showModal()
+  btn('close-settings').onclick=()=>settings.close()
+  for(const value of ['zh','en'] as const){
+    btn('lang-'+value).onclick=()=>{
+      chooseLanguage(value)
+      update()
+    }
+  }
   el('continue').onclick=()=>{g.resume();render()}
   el('temporary').onclick=()=>{g.temporary();render()}
   el('retry').onclick=()=>{
     g.retry()
-    if(g.entry==='error')el('unreadable').querySelector('p')!.textContent='还是读不到上次的旅行，请稍后再试'
+    retried=g.entry==='error'
     render()
   }
   const audio=btn('sound'),arrow=el('player-arrow'),discoveries=el('discoveries')
@@ -91,7 +119,7 @@ export function createUI(host:HTMLElement,g:Journey,sound:Sound,render:()=>void)
     for(const {way,button,label,bar} of buttons){
       const selected=way===g.travel,changing=switching===way
       // Dimmed buttons still explain the next step when clicked.
-      const reason=changing?'':g.reason(way)
+      const reason=changing?'':t(g.reason(way))
       if(button.title!==reason)button.title=reason
       if(button.disabled!==g.busy)button.disabled=g.busy
       if(button.getAttribute('aria-pressed')!==String(selected))button.setAttribute('aria-pressed',String(selected))
@@ -100,14 +128,52 @@ export function createUI(host:HTMLElement,g:Journey,sound:Sound,render:()=>void)
       button.classList.toggle('changing',changing)
       if(changing&&change)bar.style.transform=`scaleX(${change.progress})`
       if(way==='fly'){
-        let text='起飞'
+        let text:Copy='起飞'
         if(changing)text=selected?'降落中':'起飞中'
         else if(selected)text=g.landing==='walk'?'落到地面':g.landing==='swim'?(isSea(g.x,g.z)?'落到海面':'落到湖面'):'降落'
-        if(label.textContent!==text)label.textContent=text
+        if(label.textContent!==t(text))label.textContent=t(text)
       }
     }
   }
+  const tools=el('tools'),entryPanel=entry.querySelector('section')!,albumPanel=journal.querySelector('section')!
+  let shownLanguage=''
+  function refreshLabels(){
+    shownLanguage=language
+    // Invalidate only view caches. Journey owns timers, routes and album state.
+    area=previous=lastEntry=lastArrow=''
+    muted=undefined
+    detail=lastHint=card=-2
+    const label=(node:Element,key:Copy)=>node.setAttribute('aria-label',t(key))
+    label(gear,'设置')
+    label(btn('close-settings'),'关闭设置')
+    el('settings-title').textContent=t('设置')
+    settings.querySelector('legend')!.textContent=t('语言')
+    for(const value of ['zh','en'])btn('lang-'+value).setAttribute('aria-pressed',String(language===value))
+    album.querySelector('span')!.textContent=t('旅行相册')
+    saved.textContent='✓ '+t('已保存')
+    guide.querySelector('span')!.textContent=t('方向键移动')
+    guide.querySelector('span:last-child')!.textContent=t('点击目的地')
+    label(el('travel'),'移动方式')
+    for(const {way,label} of buttons)label.textContent=t(names[way])
+    transform.querySelector('kbd')!.textContent=t('空格')
+    label(albumPanel,'旅行相册')
+    label(el('back'),'返回')
+    el('title').textContent=t('哈儿的移动城堡')
+    el('continue').textContent=t('继续游戏')
+    el('retry').textContent=t('重试')
+    el('temporary').textContent=t('临时游玩')
+    el('unreadable').querySelector('small')!.textContent=t('临时游玩不会保存，也不会覆盖原来的进度')
+  }
   function update(){
+    if(shownLanguage!==language)refreshLabels()
+    // Keep the trigger inside the active dialog for assistive technology.
+    const parent=g.waiting?entryPanel:g.album?albumPanel:tools
+    if(gear.parentElement!==parent)parent.prepend(gear)
+    if(g.entry==='error') {
+      const text=t(retried?'还是读不到上次的旅行，请稍后再试':'暂时读不到上次的旅行')
+      const alert=el('unreadable').querySelector('p')!
+      if(alert.textContent!==text)alert.textContent=text
+    }
     if(lastEntry!==g.entry){
       lastEntry=g.entry
       hud.classList.toggle('waiting',g.waiting)
@@ -115,20 +181,20 @@ export function createUI(host:HTMLElement,g:Journey,sound:Sound,render:()=>void)
       el('resume').hidden=g.entry!=='resume'
       el('unreadable').hidden=g.entry!=='error'
       if(g.entry==='resume'){
-        el('summary').innerHTML=`${travelIcons[g.travel]}<span>${g.region} · ${names[g.travel]} · ${g.cards.size}/${spots.length}</span>`
+        el('summary').innerHTML=`${travelIcons[g.travel]}<span>${t(g.region)} · ${t(names[g.travel])} · ${g.cards.size}/${spots.length}</span>`
       }
-      if(g.entry==='temporary')warning.textContent='临时游玩 · 进度不会保存'
+      warning.textContent=t(g.entry==='temporary'?'临时游玩 · 进度不会保存':'这次旅行还没保存好')
     }
     if(muted!==sound.muted){
       muted=sound.muted;audio.innerHTML=icons.audio(muted)
-      audio.setAttribute('aria-label',muted?'打开声音':'静音')
+      audio.setAttribute('aria-label',t(muted?'打开声音':'静音'))
     }
-    const current=g.region
+    const current=t(g.region)
     if(current!==area||travel!==g.travel){
       area=current;travel=g.travel
       region.innerHTML=`${travelIcons[travel]}<span>${area}</span>`
       region.dataset.travel=travel
-      el('minimap').setAttribute('aria-label',`旅行地图，${area}，${names[travel]}`)
+      el('minimap').setAttribute('aria-label',[t('旅行地图'),area,t(names[travel])].join(language==='zh'?'，':', '))
     }
     const position=`translate(${g.x} ${g.z}) rotate(${-g.yaw*180/Math.PI})`
     if(lastArrow!==position||total!==g.cards.size){
@@ -144,7 +210,8 @@ export function createUI(host:HTMLElement,g:Journey,sound:Sound,render:()=>void)
     if(previous!==g.mode){
       previous=g.mode
       const fold=g.mode==='viewing'||g.mode==='closing'
-      verb.textContent=folding?(fold?'收拢中':'展开中'):(fold?'收拢':'展开')
+      verb.textContent=t(folding?(fold?'收拢中':'展开中'):(fold?'收拢':'展开'))
+      transform.setAttribute('aria-label',verb.textContent+' '+t('阳台'))
       glyph.innerHTML=icons.expand(fold)
       transform.classList.toggle('busy',folding)
       transform.classList.toggle('fold',fold)
@@ -152,7 +219,7 @@ export function createUI(host:HTMLElement,g:Journey,sound:Sound,render:()=>void)
     transform.classList.toggle('dim',!!g.balconyReason||!!g.change)
     if(lastHint!==g.hint){
       lastHint=g.hint;local.hidden=lastHint===-1
-      if(lastHint!==-1)local.innerHTML=icon(lastHint)+spots[lastHint].name
+      if(lastHint!==-1)local.innerHTML=icon(lastHint)+t(spots[lastHint].name)
       transform.classList.toggle('ready',lastHint!==-1)
     }
     if(folding)progress.setAttribute('stroke-dashoffset',String(100*(g.mode==='opening'?1-g.openness:g.openness)))
@@ -162,8 +229,8 @@ export function createUI(host:HTMLElement,g:Journey,sound:Sound,render:()=>void)
     const notice=g.messageUntil>g.time
     guide.classList.toggle('gone',!g.help||!g.canMove||notice)
     message.hidden=!notice
-    if(notice&&message.textContent!==g.message)message.textContent=g.message
-    transform.classList.toggle('bump',notice&&g.message.startsWith('先收'))
+    if(notice&&message.textContent!==t(g.message))message.textContent=t(g.message)
+    transform.classList.toggle('bump',notice&&g.mode==='viewing'&&g.message===g.reason('walk'))
     const age=g.time-g.cardTime
     earned.hidden=g.newCard<0||age>2.8
     if(!earned.hidden){
@@ -179,14 +246,14 @@ export function createUI(host:HTMLElement,g:Journey,sound:Sound,render:()=>void)
     journal.classList.toggle('detail',detail>=0)
     if(detail>=0){pages.innerHTML=postcard(detail);return}
     const start=(page-1)*3
-    pages.innerHTML=`<header>${icons.leaf}<h1>旅行相册</h1>${icons.leaf}</header>
-      <div id="spread">${areas.slice(start,start+3).map((name,i)=>`<div class="chapter"><h2>${name}</h2>
-      ${[0,1].map(j=>(start+i)*2+j).map(n=>g.cards.has(n)?`<button class="card" data-id="${n}">${postcard(n)}</button>`:`<div class="empty" aria-label="未发现">${icons.leaf}</div>`).join('')}</div>`).join('')}</div>
+    pages.innerHTML=`<header>${icons.leaf}<h1>${t('旅行相册')}</h1>${icons.leaf}</header>
+      <div id="spread">${areas.slice(start,start+3).map((name,i)=>`<div class="chapter"><h2>${t(name)}</h2>
+      ${[0,1].map(j=>(start+i)*2+j).map(n=>g.cards.has(n)?`<button class="card" data-id="${n}">${postcard(n)}</button>`:`<div class="empty" aria-label="${t('未发现')}">${icons.leaf}</div>`).join('')}</div>`).join('')}</div>
       <footer>✦ &nbsp; ${total} / ${spots.length} &nbsp; ✦
-        <nav aria-label="相册翻页">
-          <button class="paper round" id="prev" aria-label="上一页" ${page===1?'disabled':''}>${icons.prev}</button>
+        <nav aria-label="${t('相册翻页')}">
+          <button class="paper round" id="prev" aria-label="${t('上一页')}" ${page===1?'disabled':''}>${icons.prev}</button>
           <span id="page">${page} / 2</span>
-          <button class="paper round" id="next" aria-label="下一页" ${page===2?'disabled':''}>${icons.prev}</button>
+          <button class="paper round" id="next" aria-label="${t('下一页')}" ${page===2?'disabled':''}>${icons.prev}</button>
         </nav>
       </footer>`
     btn('prev').onclick=()=>{g.turnPage(page-1);update()}

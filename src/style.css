@@ -3,7 +3,7 @@
 html,body,#game{width:100%;height:100%;margin:0;overflow:hidden}
 body{background:#a6dcee;color:var(--ink);font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;font-weight:650;user-select:none}
 canvas{display:block;cursor:pointer;touch-action:none}
-article{margin:10vh auto;width:32em}
+article{margin:10vh auto;width:min(32em,90vw)}
 #hud{position:absolute;inset:0;pointer-events:none;overflow:hidden;isolation:isolate}
 [hidden]{display:none!important}
 button{font:inherit;border:0;color:inherit;background:none;padding:0;cursor:pointer;pointer-events:auto;transition:filter .18s,scale .18s,opacity .18s;outline-offset:5px}
@@ -125,3 +125,27 @@ footer .round:disabled{opacity:.42}
 #unreadable>div{display:flex;gap:1rem;justify-content:center}
 #temporary{padding:0 1.6rem}
 #unreadable small{display:block;margin-top:1rem;color:#754323}
+
+/* Keep the settings trigger in the same corner even inside a modal layer. */
+#entry #gear,#journal #gear{position:fixed;top:1.7rem;right:1.65rem;z-index:3}
+#settings{margin:1.4rem 1.65rem auto auto;width:21rem;padding:1.2rem 1.4rem 1.5rem;border:3px solid #885025;border-radius:1.45rem;background:linear-gradient(#fff9e4,#f8dfaa);box-shadow:0 0 0 2px #f4c46e,0 8px 30px #37220d66;color:var(--ink)}
+#settings::backdrop{background:#142b262b}
+#settings header{justify-content:space-between}
+#settings h1{font-size:1.45rem;letter-spacing:.04em}
+#close-settings{width:2.2rem;height:2.2rem;font:700 1.55rem/1 system-ui}
+#settings fieldset{display:flex;gap:.7rem;margin:.7rem 0 0;padding:0;border:0}
+#settings legend{margin-bottom:.65rem;color:#755332}
+#settings [lang]{flex:1;padding:.75rem 0;gap:.35rem;font-weight:700}
+#settings [aria-pressed=true]{background:linear-gradient(#398973,#13584e);color:#fff6d7;text-shadow:none;box-shadow:inset 0 0 0 2px #ffe4a4,0 2px #603823}
+#settings [aria-pressed=true]::before{content:'✓' / ''}
+html:lang(en) body{font-family:system-ui,sans-serif}
+html:lang(en) :is(#region,#verb,#travel button,#entry h1,#entry p,#continue,#retry,h1,h2,figcaption,#message,#warning,#tools){letter-spacing:normal;text-indent:0}
+html:lang(en) #region{font-size:.97rem;gap:.35rem}
+html:lang(en) #verb{font-size:1.18rem}
+html:lang(en) #fly{width:8rem;font-size:.9rem}
+html:lang(en) #local{position:absolute;right:0;bottom:9rem;white-space:nowrap}
+html:lang(en) figcaption{font-family:system-ui,sans-serif;font-size:1rem}
+html:lang(en) .detail figcaption{font-size:1.55rem}
+html:lang(en) #earned figcaption{font-size:min(1rem,1.8vw)}
+html:lang(en) #message{width:max-content;max-width:54vw;text-align:center}
+html:lang(en) #entry h1{font-size:1.58rem}

@@ -12,7 +12,7 @@ await mkdir(dir,{recursive:true})
 const browser=await chromium.launch({args:['--enable-unsafe-swiftshader']})
 const faults=[]
 try{
-  const context=await browser.newContext({viewport:{width:1280,height:720},offline:true})
+  const context=await browser.newContext({viewport:{width:1280,height:720},locale:'zh-CN',offline:true})
   const page=await context.newPage()
   page.on('pageerror',err=>faults.push(err.message))
   page.on('console',event=>{if(event.type()==='error')faults.push(event.text())})

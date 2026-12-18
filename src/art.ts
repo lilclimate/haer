@@ -1,3 +1,4 @@
+import {t} from './language'
 // All icons and postcard prints are drawn locally. Reuse the same visual motif
 // on the map hint, album slot and full-size card.
 import {spots} from './places'
@@ -89,4 +90,4 @@ function print(i:number){
   art+=`<path d="M0 320V262Q39 243 92 299Q42 250 132 316H480" fill="${night?'#122e38':'#377455'}"/><g transform="translate(421 253)">${sprig}</g>`
   return svg(art,'0 0 480 320')
 }
-export const postcard=(n:number)=>`<figure>${print(n)}<figcaption>${spots[n].name}</figcaption></figure>`
+export const postcard=(n:number)=>`<figure>${print(n)}<figcaption>${t(spots[n].name)}</figcaption></figure>`

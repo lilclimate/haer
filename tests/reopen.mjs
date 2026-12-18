@@ -11,7 +11,7 @@ const dir=await mkdtemp(join(tmpdir(),'haer-reopen-'))
 const channel=process.argv[2]||'chrome'
 async function withBrowser(check,fixture) {
   const context=await chromium.launchPersistentContext(dir,{
-    channel,headless:true,offline:true,viewport:{width:1152,height:720},
+    channel,headless:true,locale:'zh-CN',offline:true,viewport:{width:1152,height:720},
     args:['--enable-unsafe-swiftshader']
   })
   try{

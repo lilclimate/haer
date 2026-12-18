@@ -1,0 +1,66 @@
+// Chinese source strings double as catalogue keys. The game retains the key
+// until a message expires, so changing language never restarts its timer.
+const english={
+  '':'',
+  '哈儿的移动城堡':"Haer's Moving Castle",
+  '城堡暂时无法出发。请用支持 WebGL 2 的电脑浏览器打开，并开启硬件加速。':'The castle can’t start. Use a desktop browser with WebGL 2 and turn on hardware acceleration.',
+  '设置':'Settings','语言':'Language','关闭设置':'Close settings',
+  '静音':'Mute','打开声音':'Unmute','旅行地图':'Travel map','旅行相册':'Travel album',
+  '返回':'Back','未发现':'Undiscovered','相册翻页':'Album pages','上一页':'Previous page','下一页':'Next page',
+  '方向键移动':'Move with arrow keys','点击目的地':'Click a destination','移动方式':'Travel mode',
+  '行走':'Walk','爬山':'Climb','游泳':'Swim','飞行':'Fly','空格':'Space',
+  '起飞':'Take off','起飞中':'Taking off','降落中':'Landing','降落':'Land',
+  '落到地面':'Land on ground','落到海面':'Land on sea','落到湖面':'Land on lake',
+  '展开':'Open','收拢':'Close','展开中':'Opening','收拢中':'Closing','阳台':'Balcony',
+  '继续游戏':'Continue','重试':'Retry','临时游玩':'Play without saving',
+  '暂时读不到上次的旅行':'We can’t load your last trip.',
+  '还是读不到上次的旅行，请稍后再试':'We still can’t load your trip. Try again later.',
+  '临时游玩不会保存，也不会覆盖原来的进度':'This trip won’t be saved. Your previous progress will stay safe.',
+  '临时游玩 · 进度不会保存':'Temporary trip · Progress won’t be saved',
+  '已保存':'Saved','这次旅行还没保存好':'Couldn’t save this trip',
+  '原来的位置不安全，已回到最近的落脚点':'Your last spot was unsafe. You’re back on safe ground.',
+  '原来的位置不安全，已回到草坡岔路口':'Your last spot was unsafe. You’re back at the meadow crossroads.',
+  '先降落，再打开阳台':'Land before opening the balcony.',
+  '爬到平地再打开阳台吧':'Climb to level ground before opening the balcony.',
+  '先收起阳台，再出发':'Close the balcony before moving.',
+  '先降落吧':'Land first.','换个空旷的地方吧':'Find an open space.',
+  '先爬到平地':'Climb to level ground first.','先选行走，收起抓地爪':'Choose Walk to retract the claws.',
+  '先游到岸边':'Swim to shore first.','沿岸找一找浅色沙滩':'Look for pale sand along the shore.',
+  '先到山脚吧':'Go to the foot of the mountain first.','先到水边的沙滩吧':'Go to the sandy shore first.',
+  '选起飞，飞到对面吧':'Choose Take off to fly across.',
+  '先在岸边的沙滩选游泳吧':'Choose Swim on the sandy shore.',
+  '先在山脚选爬山吧':'Choose Climb at the foot of the mountain.',
+  '十二处风景，都带回家啦':'You’ve collected all 12 postcards!',
+  '东山脚':'East Foothills','西山脚':'West Foothills','山顶':'Summit',
+  '月牙湖缓岸':'Crescent Lake Shore','月牙湖入水处':'Crescent Lake Entry',
+  '码头缓岸':'Pier Shore','码头入水处':'Pier Water Entry','湖心':'Lake Center','雪山脚':'Snowy Foothills',
+  '灯塔沙滩':'Lighthouse Beach','灯塔入水处':'Lighthouse Water Entry',
+  '海岛沙滩':'Island Beach','海岛入水处':'Island Water Entry','峡谷起飞点':'Canyon Launch Point',
+  '青青草坡':'Green Hills','蓝色湖畔':'Blue Lakeside','神秘森林':'Mystic Forest',
+  '北方雪山':'Snowy North','东南海岸':'Southeast Coast','西部峡谷':'Western Canyon',
+  '风车山丘':'Windmill Hill','彩色花田':'Rainbow Fields','月牙湖':'Crescent Lake','白石码头':'White Stone Pier',
+  '巨树花园':'Giant Tree Garden','萤火虫谷':'Firefly Valley','雪松小屋':'Cedar Cabin','冰晶雪峰':'Crystal Peak',
+  '海边灯塔':'Coastal Lighthouse','贝壳海岛':'Seashell Island','回声山谷':'Echo Valley','云端高台':'Cloud Terrace'
+}
+export type Copy=keyof typeof english
+export type Language='zh'|'en'
+const key='haer.language.v1'
+export let language:Language='zh'
+export const t=(source:Copy)=>language==='en'?english[source]:source
+
+function apply(value:Language){
+  language=value
+  document.documentElement.lang=value==='zh'?'zh-CN':'en'
+  document.title=t('哈儿的移动城堡')
+}
+
+export function initLanguage(){
+  let saved
+  try{saved=localStorage.getItem(key)}catch{/* Storage can be blocked for local files. */}
+  apply(saved==='zh'||saved==='en'?saved:/^zh(?:-|$)/i.test(navigator.language)?'zh':'en')
+}
+
+export function chooseLanguage(value:Language){
+  apply(value)
+  try{localStorage.setItem(key,value)}catch{/* Keep the choice for this session. */}
+}

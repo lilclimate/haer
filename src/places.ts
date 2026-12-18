@@ -1,4 +1,4 @@
-export const areas = ['青青草坡','蓝色湖畔','神秘森林','北方雪山','东南海岸','西部峡谷']
+export const areas = ['青青草坡','蓝色湖畔','神秘森林','北方雪山','东南海岸','西部峡谷'] as const
 export type Point = {x:number,z:number}
 export const start = {x:0,z:32}
 export const spots = [
@@ -14,7 +14,7 @@ export const spots = [
   {x:284,z:174,r:3,name:'贝壳海岛'},
   {x:-306,z:16,r:3,name:'回声山谷'},
   {x:-340,z:-25,r:3,name:'云端高台'},
-]
+] as const
 export function near(x:number,z:number){
   return spots.findIndex(s=>(s.x-x)**2+(s.z-z)**2<=s.r*s.r)
 }

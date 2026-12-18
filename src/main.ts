@@ -1,3 +1,4 @@
+import {initLanguage,language,t} from './language'
 import {Journey,movement,travelKeys} from './game'
 import {Sound} from './sound'
 import {createView} from './view'
@@ -6,6 +7,7 @@ import {beaches,bounds,climbBases,snowBase,summit,takeoff} from './world'
 import {createUI} from './ui'
 
 function launch(){
+  initLanguage()
   const host=document.querySelector<HTMLElement>('#game')!
   const g=new Journey(),sound=new Sound()
   g.cue=sound.play
@@ -19,7 +21,7 @@ function launch(){
     {...beaches[2].land,name:'灯塔沙滩'},{...beaches[2].water,name:'灯塔入水处'},
     {...beaches[3].land,name:'海岛沙滩'},{...beaches[3].water,name:'海岛入水处'},
     {...takeoff,name:'峡谷起飞点'}
-  ]
+  ] as const
   function sync(){
     if(!g.waiting)sound.update(g)
     ui()
@@ -32,7 +34,7 @@ function launch(){
   const keys=new Set([...Object.keys(movement),...Object.keys(travelKeys),'Space','KeyF','Escape'])
   window.addEventListener('pointerdown',()=>sound.unlock(),{capture:true})
   window.addEventListener('keydown',e=>{
-    if(e.altKey||e.ctrlKey||e.metaKey)return
+    if(document.querySelector('#settings[open]')||e.altKey||e.ctrlKey||e.metaKey)return
     sound.unlock()
     if(!keys.has(e.code))return
     e.preventDefault()
@@ -73,14 +75,14 @@ function launch(){
     render_game_to_text(){
       return JSON.stringify({
         coordinates:'World metres, +x east/right, +z south/down, +y up, yaw 0 north, positive west. Screen pixels from top left.',
-        bounds,entry:g.entry,region:g.region,mode:g.mode,travel:g.travel,change:g.change,landing:g.landing,
+        language,bounds,entry:g.entry,region:t(g.region),mode:g.mode,travel:g.travel,change:g.change,landing:g.landing,
         player:{...g.pos,y:g.baseY,yaw:g.yaw,distance:g.distance},openness:g.openness,
-        landmarks:landmarks.map(p=>({...p,screen:view.project(p.x,p.z)})),
-        actions:!g.waiting&&!g.busy&&!g.album?{walk:g.reason('walk'),climb:g.reason('climb'),swim:g.reason('swim'),fly:g.reason('fly'),balcony:g.balconyReason}:null,
+        landmarks:landmarks.map(p=>({...p,name:t(p.name),screen:view.project(p.x,p.z)})),
+        actions:!g.waiting&&!g.busy&&!g.album?{walk:t(g.reason('walk')),climb:t(g.reason('climb')),swim:t(g.reason('swim')),fly:t(g.reason('fly')),balcony:t(g.balconyReason)}:null,
         target:g.destination??null,invalid:g.invalid,near:g.hint,locked:g.locked,active:g.active,elapsed:g.elapsed,
         album:g.album,albumPage:g.albumPage,detail:g.detail,cards:[...g.cards],saved:g.savedUntil>g.time,
         saveFailed:g.failed,help:g.help,muted:sound.muted,
-        note:g.messageUntil>g.time?g.message:'',spots:spots.map(s=>({...s,screen:view.project(s.x,s.z)})),
+        note:g.messageUntil>g.time?t(g.message):'',spots:spots.map(s=>({...s,name:t(s.name),screen:view.project(s.x,s.z)})),
         render:view.stats()
       })
     }
@@ -89,5 +91,7 @@ function launch(){
 }
 try{launch()}catch(error){
   console.error(error)
-  document.body.innerHTML='<article>城堡暂时无法出发。请用支持 WebGL 2 的电脑浏览器打开，并开启硬件加速。</article>'
+  const errorText=document.createElement('article')
+  errorText.textContent=t('城堡暂时无法出发。请用支持 WebGL 2 的电脑浏览器打开，并开启硬件加速。')
+  document.body.replaceChildren(errorText)
 }

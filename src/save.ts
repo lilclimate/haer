@@ -49,6 +49,6 @@ export function readTrip(){
       safe:(!valid||travel==='walk'||travel==='climb'&&onLand)?restored:safe??fallback,
       cards,help:data.moved!==true&&!cards.size,
       reason:valid?'':safe?'原来的位置不安全，已回到最近的落脚点':'原来的位置不安全，已回到草坡岔路口'
-    }
+    } as const
   }catch{return 'error'}
 }

@@ -4,6 +4,14 @@
 
 这次换上了四条反弯的机械腿。按住向下的方向键，让城堡朝你走几步，看看铁颌、侧鳍和尾巴怎样跟着脚步动。松开按键，城堡会轻轻蹲一下，吐一团烟。原来的六区、十二张明信片和存档都能接着用。
 
+## 切换语言 · Language
+
+点右上角的齿轮，选择「中文」或「English」，再点 × 关闭。游戏中、相册里、继续游戏页和读档失败页都可以切换。地图、提示和明信片会立即更新，旅行进度保持不变。
+
+Select the gear in the top right, choose **English** or **中文**, then select × to return. You can also switch languages in the album, on the Continue screen, or if your trip fails to load.
+
+首次打开时，中文浏览器显示中文，其他浏览器语言显示英文。浏览器会单独记住手动选择，即使临时游玩也可以保存语言。若浏览器禁止保存，选择仍在本次游戏中生效。
+
 ## 第一次出发
 
 点一下风车前的空地，城堡会自己走过去。脚下出现光圈后，按一次空格。等木阳台完全打开，风车就会转起来，第一张明信片会飞进相册。再按空格收好阳台，就能继续旅行。
@@ -56,6 +64,7 @@ node tests/reopen.mjs
 - 逻辑与地图测试覆盖移动、变形、收卡、存档兼容和异常，测量可飞行面积、主路时长，验证出生点与九个步行景点之间的 90 条有向路线及三条特殊路线。
 - 模型测试用同一座城堡拍正面、侧面、背面、斜俯、脸部和腿部，检查尺寸、用色、支撑脚、爪尖、转弯、停步与变形间距。截图在 `output/model/`。
 - 断网 Chromium 打开成品，测试键鼠、声音信号、相册、地图和续玩。四种走法的实机图是 `output/qa/` 下的 `walking.png`、`climb.png`、`swimming.png` 和 `flight.png`。同名 JSON 记录截图时的游戏状态。
+- `npm test` 包含 H01–H08。也可运行 `node tests/language.mjs` 单独检查语言包，或追加编号筛选场景，如 `node tests/language.mjs H03 H04`。截图保存在 `output/language/`。
 - 重启测试使用独立临时浏览器配置，多次完全关闭 Chrome 后重开。已安装 Edge 时也可以执行 `node tests/reopen.mjs msedge`。
 - `window.render_game_to_text()` 返回当前游戏状态。入口字段 `entry` 区分游玩、等待继续、读取失败和临时游玩，`albumPage` 从 1 开始。用 `window.advanceTime(ms)` 推进游戏，入口等待或相册打开时世界暂停。
 
