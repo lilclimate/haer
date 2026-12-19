@@ -119,6 +119,7 @@ try{
  await p.screenshot({path:'output/fence.png'})
  await click('#start-fence')
  await wait('choose')
+ assert.equal(await p.isVisible('#word-guide'),false)
  const key=await p.evaluate(()=>document.querySelector('#word').textContent.split(' ')[0].toLowerCase())
  await click('#choices button:not([aria-label="'+key+'"])')
  await click('#choices button[aria-label="'+key+'"]')

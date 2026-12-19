@@ -1,3 +1,4 @@
+import {collectionIpa} from './collectionIpa'
 import {candidates,commands,latest,pass,subjects,sentence,label,words,type Word} from './classroom'
 import data from './lessons.json'
 import {imageTag,hurdleStage} from './schoolView'
@@ -52,7 +53,7 @@ export function setupRepeat(host:HTMLElement,g:Journey,sound:Sound,settings:HTML
   box.id='repeat'
   box.setAttribute('aria-labelledby','word')
   box.innerHTML=`<div class="burst" aria-hidden="true"></div><div class="fruit" aria-hidden="true"></div>
-    <h1 id="word"></h1><p role="status"></p>
+    <h1 id="word"></h1><div id="word-guide" hidden><span lang="en-US"></span> <strong lang="zh-CN"></strong></div><p role="status"></p>
     <div id="level" role="meter" aria-valuemin="0" aria-valuemax="100"><div></div></div>
     <div class="listen-options">
       <button id="demo" hidden></button>
@@ -60,6 +61,7 @@ export function setupRepeat(host:HTMLElement,g:Journey,sound:Sound,settings:HTML
     </div>
     <footer><button class="paper" id="answer"></button><button id="skip"></button></footer>`
   host.append(box)
+  const guide=box.querySelector<HTMLElement>('#word-guide')!
   const status=box.querySelector('p')!
   const answer=box.querySelector<HTMLButtonElement>('#answer')!
   const demo=box.querySelector<HTMLButtonElement>('#demo')!
@@ -282,7 +284,13 @@ export function setupRepeat(host:HTMLElement,g:Journey,sound:Sound,settings:HTML
     if(!enabled.checked||sound.muted||document.hidden||box.open||g.picking)return
     if(held)return
     kind=kindIndex
-    box.querySelector('h1')!.textContent=t(names[kind])
+    const name=names[kind]
+    heading.textContent=t(name)
+    guide.hidden=language!=='en'
+    if(!guide.hidden){
+      guide.querySelector('span')!.textContent='/'+collectionIpa[name]+'/'
+      guide.querySelector('strong')!.textContent=name
+    }
     box.querySelector<HTMLElement>('.fruit')!.textContent=icons[kind]
     void begin()
   }
@@ -389,6 +397,7 @@ export function setupRepeat(host:HTMLElement,g:Journey,sound:Sound,settings:HTML
     notice.textContent=message;notice.hidden=false;noteUntil=performance.now()+2300
   }
   function renderWord(w:Word){
+    guide.hidden=true
     practice=w
     heading.textContent=label(w)
     switchLang.hidden=false;switchLang.textContent=text('English','中文')

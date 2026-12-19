@@ -6,7 +6,7 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "check": "tsc --noEmit",
-    "test:repeat": "node tests/repeat-device.mjs && node tests/repeat.mjs && node tests/repeat-feedback.mjs",
+    "test:repeat": "node tests/collection-guide.mjs && node tests/repeat-device.mjs && node tests/repeat.mjs && node tests/repeat-feedback.mjs",
     "test": "node tests/logic.mjs && node tests/geography.mjs && node tests/model.mjs && node tests/game.mjs && node tests/language.mjs && node tests/voice.mjs && node tests/boost.mjs && npm run test:repeat",
     "test:caves": "node tests/caves.mjs && node tests/caves-browser.mjs && node tests/caves-reopen.mjs",
     "test:classroom": "node tests/classroom.mjs"

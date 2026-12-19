@@ -50,6 +50,11 @@ for(const lang of ['zh','en']){
     try{await p.waitForFunction(s=>document.querySelector('#repeat[open]')?.dataset.state===s,s,{polling:50})}
     catch(e){console.log(await p.evaluate(()=>[replies,calls,document.querySelector('#repeat').innerText]));throw e}
   }
+  async function checkGuide(key,ipa,english=lang==='en'){
+    const guide=p.locator('#word-guide')
+    assert.equal(await guide.isVisible(),english)
+    if(english)assert.equal(await guide.textContent(),'/'+ipa+'/ '+key)
+  }
   const stopped=async()=>assert.ok(await p.evaluate(()=>tracks.every(t=>!t.enabled||t.readyState==='ended')))
   const closed=async()=>assert.equal(await p.locator('#repeat').isVisible(),false)
   const open=async()=>{
@@ -81,6 +86,7 @@ for(const lang of ['zh','en']){
     assert.equal((await read()).nearby?.kind,kind)
     await pick();await state('listen')
     assert.equal(await p.textContent('#word'),lang==='zh'?key:english)
+    await checkGuide(key,kind===4?'ˈklaʊn.fɪʃ':'ˈsper.oʊ')
     const before=(await read()).boost.percent
     await p.evaluate(b=>feed(b),clips[key][lang])
     await p.waitForTimeout(240)
@@ -109,6 +115,7 @@ for(const lang of ['zh','en']){
   },lang==='zh'?'en':'zh')
   await state('listen')
   assert.equal(await p.textContent('#word'),lang==='zh'?'Clownfish':'小丑鱼')
+  await checkGuide('小丑鱼','ˈklaʊn.fɪʃ',lang==='zh')
   const balance=(await read()).boost.percent
   await click('skip');await closed()
   assert.equal((await read()).counts[second],1)
@@ -123,6 +130,7 @@ for(const lang of ['zh','en']){
   await state('listen')
   assert.equal(await p.textContent('#word'),lang==='zh'?'苹果':'Apple')
   assert.equal(await p.evaluate(()=>replies.join(',')),'ready,prompt,listen')
+  await checkGuide('苹果','ˈæp.əl')
   await p.screenshot({path:'output/repeat/'+lang+'-listen.png'})
   const initial=(await read()).boost.percent
   await submit(3)
