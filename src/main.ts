@@ -1,3 +1,4 @@
+import {caves} from './caves'
 import {duration} from './fruit'
 import {initLanguage,language,t} from './language'
 import {Journey,movement,travelKeys} from './game'
@@ -36,7 +37,7 @@ function launch(){
     const n=Math.max(1,Math.ceil(dt*60))
     for(let j=0;j<n;j++)g.tick(dt/n)
   }
-  const keys=new Set([...Object.keys(movement),...Object.keys(travelKeys),'Space','KeyF','Escape'])
+  const keys=new Set([...Object.keys(movement),...Object.keys(travelKeys),'Space','KeyE','KeyF','Escape'])
   window.addEventListener('pointerdown',()=>sound.unlock(),{capture:true})
   window.addEventListener('keydown',e=>{
     if(document.querySelector('dialog[open]')||e.altKey||e.ctrlKey||e.metaKey)return
@@ -44,6 +45,7 @@ function launch(){
     if(!keys.has(e.code))return
     e.preventDefault()
     if(e.repeat)return
+    if(g.run&&!e.code.startsWith('Arrow'))return
     if(e.code==='KeyF'){
       if(document.fullscreenElement)document.exitFullscreen().catch(()=>{})
       else document.documentElement.requestFullscreen?.().catch(()=>{})
@@ -83,6 +85,8 @@ function launch(){
     },
     render_game_to_text(){
       return JSON.stringify({
+        caves:caves.map(c=>({name:t(c.name),x:c.x,z:c.z,screen:view.project(c.x,c.z)})),
+        run:g.run?{...g.run,gate:g.run.gate,ready:g.run.ready}:null,
         coordinates:'World metres, +x east/right, +z south/down, +y up, yaw 0 north, positive west. Screen pixels from top left.',
         language,bounds,entry:g.entry,region:t(g.region),mode:g.mode,travel:g.travel,change:g.change,landing:g.landing,
         boost:{enabled:g.boosting,multiplier:g.multiplier,percent:g.energy/120*100},

@@ -170,7 +170,7 @@ export function createCastle(scene:T.Scene){
   const legs=makeLegs(root,body)
   let gait=0
   function update(g:Journey,dt:number){
-    const {time,distance,openness}=g,moving=g.mode==='walking'
+    const {time,distance,openness}=g,moving=!!g.run||g.mode==='walking'
     const {afloat,tucked,fold,grip}=equipment(g)
     reflection.value.set(time,afloat)
     const phase=tau*(g.stepDistance/(2*stepLength)%1)

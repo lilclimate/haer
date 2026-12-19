@@ -1,3 +1,4 @@
+import {caveHud} from "./caveHud"
 import {imageTag} from './schoolView'
 import {bagOrder,packs,label} from './classroom'
 import {setupRepeat} from './repeat'
@@ -296,8 +297,11 @@ export function createUI(host:HTMLElement,g:Journey,sound:Sound,render:()=>void)
     }
   }
   let lessonTab=false,selected=-1
+  const updateCave=caveHud(host,g)
   function update(){
     updateSchool()
+    updateCave()
+    if(g.run)return
     updateBoost()
     if(!document.querySelector('#repeat[open]'))updateVoice()
     if(shownLanguage!==language)refreshLabels()

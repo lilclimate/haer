@@ -1,3 +1,4 @@
+import {caves} from './caves'
 import {regionAt,start,type Point} from './places'
 import {canStand,canTravel,flightHeight,isSea,surface,type Travel} from './world'
 
@@ -31,7 +32,7 @@ const random=(lo:number,hi:number)=>lo+Math.random()*(hi-lo)
 const distance=(a:Point,b:Point)=>Math.hypot(a.x-b.x,a.z-b.z)
 
 function free(p:Point,others:Collectible[],spacing:number){
-  return surface('walk',p.x,p.z)==='mainland'&&canStand(p.x,p.z)&&others.every(q=>distance(p,q)>spacing)
+  return caves.every(c=>distance(p,c)>10&&c.exits.every(e=>distance(p,e)>6))&&surface('walk',p.x,p.z)==='mainland'&&canStand(p.x,p.z)&&others.every(q=>distance(p,q)>spacing)
     &&canStand(p.x-1,p.z)&&canStand(p.x+1,p.z)
     &&canStand(p.x,p.z-1)&&canStand(p.x,p.z+1)
 }

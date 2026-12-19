@@ -1,3 +1,4 @@
+import {caves} from './caves'
 import {stacks,grippable,columns,hills} from './climbing'
 import {t,language} from './language'
 import {motifs} from './art'
@@ -94,12 +95,19 @@ export function mapArt(){
 
 // Layout uses a stable ID order, independent of the order of discovery. Only
 // move a pin when a neighbouring badge or the live arrow would cover it.
+function caveBadge(i:number){
+  const c=caves[i]
+  return `<g class="cave-pin"><title>${t(c.name)}</title><path stroke="#473321" stroke-width="6" fill="none"/>
+    <g><circle r="65" fill="#${c.tint.toString(16)}" stroke="#fff4c8" stroke-width="10"/>
+    <text text-anchor="middle" y="31" font-size="87" fill="white">${c.icon}</text></g></g>`
+}
 const badges=new WeakMap<HTMLElement,{key:string,order:number[],positions:{x:number,z:number}[]}>()
 export function updatePins(node:HTMLElement,cards:Set<number>,x:number,z:number){
-  const ids=[...cards],key=language+ids.join(',')
+  const origins=[...spots,...caves]
+  const ids=[...cards,...caves.map((_,i)=>spots.length+i)],key=language+ids.join(',')
   let layout=badges.get(node)
   if(!layout||layout.key!==key){
-    node.innerHTML=ids.map(id=>`<g class="map-spot" data-spot="${id}"><title>${t(spots[id].name)}</title>
+    node.innerHTML=ids.map(id=>id>=spots.length?caveBadge(id-spots.length):`<g class="map-spot" data-spot="${id}"><title>${t(spots[id].name)}</title>
       <path stroke="#6c4127" stroke-width="4" fill="none"/>
       <g><circle r="61" fill="#fff7ce" stroke="#753c21" stroke-width="5"/>
       <g transform="translate(-53 -53) scale(1.66)">${motifs[id]}</g></g></g>`).join('')
@@ -109,7 +117,7 @@ export function updatePins(node:HTMLElement,cards:Set<number>,x:number,z:number)
   if(layout.positions.length===ids.length&&layout.positions.every(p=>Math.hypot(x-p.x,z-p.z)>157))return
   const positions:{x:number,z:number}[]=[]
   for(const id of layout.order){
-    const origin=spots[id]
+    const origin=origins[id]
     let best=origin as {x:number,z:number},cost=Infinity
     // Spiral of candidate positions. Prefer the nearest, then a short
     // pointer leading outwards from the dense cluster by the old lake.
@@ -121,7 +129,7 @@ export function updatePins(node:HTMLElement,cards:Set<number>,x:number,z:number)
         if(px<left+75||px>right-75||pz<top+75||pz>bottom-75)continue
         const d=Math.hypot(px-x,pz-z)
         if(d<163||positions.some(p=>Math.hypot(p.x-px,p.z-pz)<140))continue
-        const overlap=layout.order.some(other=>other!==id&&Math.hypot(spots[other].x-px,spots[other].z-pz)<78)
+        const overlap=layout.order.some(other=>other!==id&&Math.hypot(origins[other].x-px,origins[other].z-pz)<78)
         const score=r+(overlap?44:0)+(d<185?8:0)
         if(score<cost){best={x:px,z:pz};cost=score}
       }

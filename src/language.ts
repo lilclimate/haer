@@ -1,7 +1,9 @@
+import {caveLines} from './caveLines'
 // Chinese source strings double as catalogue keys. The game retains the key
 // until a message expires, so changing language never restarts its timer.
 import wildlife from './wildlife.json'
 export const voiceLines={
+  ...caveLines,
   '没听清，再说一次吧':'Please say that again.',
   '站在地上才能跳哦':'Stand on land to jump.',
   ...wildlife,

@@ -1,3 +1,4 @@
+import {portals,runnerView} from './caveView'
 import {topRadius,grippable,wallTilt,hills,columnAt,high,inner,outer,polar,pose,wall,type Column} from './climbing'
 import {schoolView} from './schoolView'
 import {fruitView} from './fruitView'
@@ -69,6 +70,7 @@ export function createView(g:Journey,host:HTMLElement){
   const drawSchool=schoolView(scene,renderer)
   const drawFruit=fruitView(scene)
   const sky=horizon(scene),world=createWorld(scene),sites=createSpots(scene),castle=createCastle(scene)
+  const doors=portals(scene),drawRun=runnerView(renderer,castle.root)
   const plane=new T.PlaneGeometry(1,1,16,16)
   function decal(map:T.Texture,scale:number){
     const m=new T.Mesh(plane.clone(),new T.MeshBasicMaterial({map,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1}))
@@ -170,7 +172,15 @@ export function createView(g:Journey,host:HTMLElement){
     if(g.paused&&!force&&lastTime>=0)return
     lastTime=g.time
     const {x,z,time:t,baseY:y,airborne:air}=g
-    const k=dt===0?1:1-Math.exp(-dt*6)
+    if(g.run){
+      castle.update(g,dt)
+      drawRun(g.run,camera.aspect)
+      return
+    }
+    const returned=castle.root.parent!==scene
+    if(returned){scene.add(castle.root);castle.root.scale.setScalar(1)}
+    for(const door of doors)door.visible=Math.hypot(door.position.x-x,door.position.z-z)<75
+    const k=returned||dt===0?1:1-Math.exp(-dt*6)
     followX+=(x-followX)*k;followZ+=(z-followZ)*k;followY+=(y-followY)*k
     const blend=(mode:Travel)=>g.change
       ? (g.change.to===mode?smooth(g.change.progress):g.change.from===mode?1-smooth(g.change.progress):0)

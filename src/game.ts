@@ -1,10 +1,11 @@
+import {Run,entrance,duration as runDuration} from './caves'
 import {restoreSchool,take,today,type School,type Token} from './classroom'
 import {grippable,columnAt,columnStep,wall,high} from './climbing'
 import {collect,duration,names as fruitNames,nearest,restoreHarvest,type Collectible,type Harvest} from './fruit'
 import type {Copy} from './language'
 import {areas, near, regions, start, spots, saveKey, smooth, type Point} from './places'
 import {climbFace,snowBase,canStand, canTravel, flightHeight, heightAt, isMountain, isWater, landingAt, nearBank, shoreTransfer, surface, type Travel} from './world'
-import {route} from './nav'
+import {clear,route} from './nav'
 import {readTrip,type Trip} from './save'
 
 // Travel equipment is independent of the balcony. During a change the old
@@ -24,6 +25,35 @@ export const travelKeys:Record<string,Travel>={
 const speeds={walk:1.75,climb:1.55,swim:3.8,fly:7.5}
 
 export class Journey {
+  run?:Run
+  get cave(){return entrance(this.x,this.z)}
+  get canEnter(){return this.canMove&&this.travel==='walk'&&!this.openness&&!!this.cave}
+  private enter(){
+    const cave=this.cave
+    if(!cave||!this.canEnter)return
+    this.halt();this.resetKeys();this.invalid=null;this.boosting=false
+    this.help=false;this.messageUntil=0
+    // Keep the world pose at the door. Every lifecycle save uses this pose.
+    this.x=cave.x;this.z=cave.z;this.yaw=Math.PI
+    this.save()
+    this.run=new Run(cave)
+    this.speak(cave.name);this.speak('左右换道，上跳，下滑',true)
+  }
+  private leave(exit:number){
+    const {cave}=this.run!
+    this.run=undefined
+    this.resetKeys()
+    const dest=cave.exits[exit]??cave
+    this.x=dest.x;this.z=dest.z
+    // Face an unobstructed stretch of ground, even on a narrow mountain path.
+    const dirs=[Math.PI,0,Math.PI/2,-Math.PI/2,Math.PI/4,-Math.PI/4,3*Math.PI/4,-3*Math.PI/4]
+    this.yaw=dirs.find(a=>clear(dest,{x:dest.x-4*Math.sin(a),z:dest.z-4*Math.cos(a)}))??Math.PI
+    this.stoppedAt=-Infinity
+    this.save()
+    if(exit===3)this.notify('通关啦！',3)
+    else if(exit<0)this.notify('生命耗尽，回到洞口',3)
+    else this.cue('land',-1)
+  }
   school!:School
   practice?:(p:Token)=>void
   jumping=0
@@ -61,6 +91,7 @@ export class Journey {
   // Turning on the spot needs short alternating steps. Keep the path
   // distance independent for navigation, the paddle wheels and saves.
   get stepDistance(){
+    if(this.run)return this.run.elapsed*4
     return this.travel==='walk'||this.travel==='climb'?this.distance+this.pivotDistance:this.distance
   }
   needsHarvestSave=false
@@ -125,14 +156,14 @@ export class Journey {
     this.boosting=!this.boosting
   }
   get waiting(){return this.entry==='resume'||this.entry==='error'}
-  get canMove(){return !this.waiting&&!this.paused&&!this.jumping&&!this.picking&&!this.change&&(this.mode==='idle'||this.mode==='walking')}
+  get canMove(){return !this.run&& !this.waiting&&!this.paused&&!this.jumping&&!this.picking&&!this.change&&(this.mode==='idle'||this.mode==='walking')}
   get active(){return this.mode==='viewing'?this.locked:-1}
   get hint(){return this.canMove?this.scenery():-1}
   private scenery(){
     if(this.travel==='walk'||this.travel==='climb'&&canStand(this.x,this.z))return near(this.x,this.z)
     return -1
   }
-  get busy(){return !!this.jumping|| !!this.picking|| !!this.change||this.mode==='opening'||this.mode==='closing'}
+  get busy(){return !!this.run|| !!this.jumping|| !!this.picking|| !!this.change||this.mode==='opening'||this.mode==='closing'}
   get destination(){return this.path.at(-1)}
   get landing(){return landingAt(this.x,this.z)}
   get rotorSpeed(){
@@ -220,7 +251,7 @@ export class Journey {
     }
     if(this.mode==='walking'||saveAtRest){this.mode='idle';this.save()}
   }
-  get canReturn(){return !this.waiting&&!this.paused}
+  get canReturn(){return !this.run&& !this.waiting&&!this.paused}
   returnToStart(){
     if(!this.canReturn)return
     this.ignoreHeld()
@@ -333,6 +364,13 @@ export class Journey {
   }
   press(k:string){
     if(this.waiting||this.held.has(k))return
+    if(this.run){
+      const exit=this.run.press(k)
+      if(exit>=0)this.leave(exit)
+      else this.held.add(k)
+      return
+    }
+    if(k==='KeyE')return this.enter()
     this.held.add(k)
     if(k==='Space'){this.toggle();return}
     if(travelKeys[k]){this.switchTravel(travelKeys[k]);return}
@@ -365,6 +403,17 @@ export class Journey {
   }
   tick(dt:number){
     if(this.waiting||this.paused)return
+    if(this.run){
+      const r=this.run,gate=r.gate,hearts=r.hearts
+      this.time+=dt
+      r.tick(dt)
+      if(r.gate>=0&&gate!==r.gate)this.speak(r.cave.signs[r.gate])
+      if(hearts!==r.hearts)this.cue('land',-1)
+      if(!r.hearts)this.leave(-1)
+      else if(r.elapsed+1e-7>=runDuration)this.leave(3)
+      if(this.time>=this.nextSave){this.save();this.nextSave+=5}
+      return
+    }
     // Split the final boosted frame so the remaining time runs at normal speed.
     if(this.boosting&&this.canMove&&this.energy/this.multiplier<dt-1e-10){
       const left=this.energy/this.multiplier
