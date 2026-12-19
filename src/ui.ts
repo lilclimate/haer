@@ -97,7 +97,11 @@ export function createUI(host:HTMLElement,g:Journey,sound:Sound,render:()=>void)
     <label id="boost-setting"><span></span><output></output>
       <input type="range" id="multiplier" min="1" max="5" step="0.5" value="2">
     </label>
-    <label id="repeat-setting"><span></span><input id="repeat-enabled" type="checkbox" checked></label>`
+    <label id="repeat-setting"><span></span><input id="repeat-enabled" type="checkbox" checked></label>
+    <label id="reward-setting"><span></span><input id="reward-enabled" type="checkbox" checked></label>
+    <label id="reward-rate"><span></span><output>20%</output>
+      <input type="range" id="reward-percent" min="5" max="100" step="5" value="20">
+    </label>`
   host.append(hud,settings)
   setupRepeat(host,g,sound,settings)
   const el=(id:string)=>host.querySelector<HTMLElement>('#'+id)!
@@ -225,6 +229,8 @@ export function createUI(host:HTMLElement,g:Journey,sound:Sound,render:()=>void)
     label(btn('bag-close'),'关闭包裹')
     label(meter,'采摘')
     label(btn('close-settings'),'关闭设置')
+    el('reward-setting').querySelector('span')!.textContent=t('跟读成功恢复能量')
+    el('reward-rate').querySelector('span')!.textContent=t('能量恢复比例')
     el('repeat-setting').querySelector('span')!.textContent=t('采摘后跟读')
     el('settings-title').textContent=t('设置')
     settings.querySelector('legend')!.textContent=t('语言')

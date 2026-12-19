@@ -84,6 +84,10 @@ export class Journey {
     if(value===1)this.boosting=false
     else if(this.message==='请将助推倍速调至 1 倍以上')this.messageUntil=0
   }
+  rewardRepeat(percent:number){
+    this.energy=Math.min(120,this.energy+120*percent/100)
+    this.save()
+  }
   toggleBoost(){
     if(this.waiting||this.paused||this.busy)return
     if(this.multiplier===1)return this.notify('请将助推倍速调至 1 倍以上')
@@ -338,7 +342,7 @@ export class Journey {
       }
     }else this.advance(dt)
     if(this.distance===before||!enabled)
-      this.energy=Math.min(120,this.energy+2*dt)
+      this.energy=Math.min(120,this.energy+120*dt/300)
     if(this.time+1e-7>=this.nextSave){
       this.save()
       this.nextSave+=5

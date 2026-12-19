@@ -16,7 +16,7 @@ for(const lang of ['zh','en']){
     window.requestAnimationFrame=()=>0
     if(!localStorage['haer.travel.v1']||sessionStorage.reset){
       delete sessionStorage.reset
-      localStorage['haer.travel.v1']=JSON.stringify({version:2,x:0,z:32,cards:[],travel:'walk',moved:true,
+      localStorage['haer.travel.v1']=JSON.stringify({version:2,energy:72,x:0,z:32,cards:[],travel:'walk',moved:true,
         harvest:{fruit:[{x:-5,z:32,kind:3},{x:5,z:32,kind:3}],counts:[0,0,0,0]}})
     }
     window.tracks=[]
@@ -73,8 +73,11 @@ for(const lang of ['zh','en']){
   assert.equal(await p.textContent('#word'),lang==='zh'?'苹果':'Apple')
   assert.equal(await p.evaluate(()=>replies.join(',')),'ready,prompt,listen')
   await p.screenshot({path:'output/repeat/'+lang+'-listen.png'})
+  const initial=(await read()).boost.percent
   await submit(3)
   await state('win')
+  assert.ok(Math.abs((await read()).boost.percent-initial-20)<1e-6)
+  assert.ok(Math.abs(await p.evaluate(()=>JSON.parse(localStorage['haer.travel.v1']).energy)-initial*1.2-24)<1e-6)
   assert.ok(await p.evaluate(()=>document.querySelector('#repeat').getAnimations({subtree:true}).length>=24))
   await p.waitForTimeout(350)
   await p.screenshot({path:'output/repeat/'+lang+'-win.png'})
@@ -88,7 +91,14 @@ for(const lang of ['zh','en']){
   await click('replay')
   assert.equal(await p.getAttribute('#replay','aria-pressed'),'true')
   await stopped()
+  assert.equal(await p.textContent('#demo'),lang==='zh'?'听听正确读音':'Listen to the word')
+  await click('demo')
+  assert.equal(await p.getAttribute('#replay','aria-pressed'),'false')
+  await p.waitForTimeout(1500)
+  await state('retry');await stopped()
+  await click('demo');await click('replay')
   await click('answer');await state('listen');await submit(3);await state('win')
+  assert.equal((await read()).boost.percent,100)
   assert.deepEqual((await read()).counts,[0,0,0,2])
   assert.equal(await p.evaluate(()=>calls),1)
   assert.equal(await p.isVisible('#replay'),false)
@@ -112,6 +122,9 @@ for(const lang of ['zh','en']){
   console.log('L04 OK')
   await open();await pick();await state('listen');await submit();await state('retry')
   assert.match(await p.textContent('#repeat p'),/没听到声音/)
+  assert.ok(await p.isVisible('#demo'))
+  assert.ok(!await p.isVisible('#replay'))
+  await click('demo')
   await click('answer');await state('listen');await submit();await state('retry');await click('skip')
   console.log('L05 OK')
   for(const name of ['NotFoundError','NotAllowedError']){
@@ -145,6 +158,29 @@ for(const lang of ['zh','en']){
   assert.deepEqual((await read()).player,before.player)
   await state('listen');await click('skip');await stopped()
   console.log('L10 OK')
+  await open();await click('gear')
+  const rate=p.locator('#reward-percent')
+  assert.equal(await rate.inputValue(),'20')
+  for(let value=5;value<=100;value+=5){
+    await rate.fill(String(value))
+    assert.equal(await p.textContent('#reward-rate output'),value+'%')
+  }
+  await rate.fill('35')
+  await click('reward-enabled');await click('close-settings')
+  await open()
+  assert.ok(await rate.isDisabled())
+  assert.equal(await rate.inputValue(),'35')
+  await pick();await state('listen')
+  const off=(await read()).boost.percent
+  await submit(3);await state('win')
+  assert.equal((await read()).boost.percent,off)
+  await open();await click('gear');await click('reward-enabled')
+  assert.equal(await rate.inputValue(),'35')
+  await click('close-settings');await pick();await state('listen')
+  const on=(await read()).boost.percent
+  await submit(3);await state('win')
+  assert.ok(Math.abs((await read()).boost.percent-on-35)<1e-6)
+  console.log('L18-L21 reward and playback checks OK')
   await p.close()
 }
 assert.deepEqual(errors,[])

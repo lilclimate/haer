@@ -18,6 +18,27 @@ class Capture extends AudioWorkletProcessor {
 registerProcessor('capture',Capture)`
 
 export function setupRepeat(host:HTMLElement,g:Journey,sound:Sound,settings:HTMLDialogElement){
+  const reward=settings.querySelector<HTMLInputElement>('#reward-enabled')!
+  const rate=settings.querySelector<HTMLInputElement>('#reward-percent')!
+  const amount=settings.querySelector('#reward-rate output')!
+  const rewardKey='haer.repeat.reward'
+  try{
+    reward.checked=localStorage.getItem(rewardKey)!=='off'
+    const saved=Number(localStorage.getItem(rewardKey+'.percent'))
+    if(saved>=5&&saved<=100&&saved%5===0)rate.value=String(saved)
+  }catch{/* session only */}
+  function updateReward(){
+    rate.disabled=!reward.checked
+    amount.textContent=rate.value+'%'
+  }
+  updateReward()
+  reward.onchange=rate.oninput=()=>{
+    updateReward()
+    try{
+      localStorage.setItem(rewardKey,reward.checked?'on':'off')
+      localStorage.setItem(rewardKey+'.percent',rate.value)
+    }catch{/* session only */}
+  }
   const enabled=host.querySelector<HTMLInputElement>('#repeat-enabled')!
   try{enabled.checked=localStorage.getItem(preference)!=='off'}catch{/* session only */}
   enabled.onchange=()=>{
@@ -30,11 +51,19 @@ export function setupRepeat(host:HTMLElement,g:Journey,sound:Sound,settings:HTML
   box.innerHTML=`<div class="burst" aria-hidden="true"></div><div class="fruit" aria-hidden="true"></div>
     <h1 id="word"></h1><p role="status"></p>
     <div id="level" role="meter" aria-valuemin="0" aria-valuemax="100"><div></div></div>
-    <button id="replay" hidden></button>
+    <div class="listen-options">
+      <button id="demo" hidden></button>
+      <button id="replay" hidden></button>
+    </div>
     <footer><button class="paper" id="answer"></button><button id="skip"></button></footer>`
   host.append(box)
   const status=box.querySelector('p')!
   const answer=box.querySelector<HTMLButtonElement>('#answer')!
+  const demo=box.querySelector<HTMLButtonElement>('#demo')!
+  demo.onclick=()=>{
+    stopPlayback()
+    sound.voice.say(names[kind])
+  }
   const replay=box.querySelector<HTMLButtonElement>('#replay')!
   const meter=box.querySelector<HTMLElement>('#level')!
   const fill=meter.firstElementChild as HTMLElement
@@ -136,6 +165,8 @@ export function setupRepeat(host:HTMLElement,g:Journey,sound:Sound,settings:HTML
     status.textContent=t(text)
     meter.hidden=state!=='listen'&&state!=='prompt'&&state!=='ready'
     meter.setAttribute('aria-label',t('输入音量'))
+    demo.hidden=state!=='retry'
+    demo.textContent=t('听听正确读音')
     replay.hidden=!recording
     // A second click on Confirm must not activate the newly displayed Retry.
     answer.disabled=state==='retry'
@@ -192,6 +223,7 @@ export function setupRepeat(host:HTMLElement,g:Journey,sound:Sound,settings:HTML
   }
   async function begin(retry=false){
     const token=++attempt
+    sound.voice.cancel()
     stop()
     clearRecording()
     g.resetKeys()
@@ -244,6 +276,7 @@ export function setupRepeat(host:HTMLElement,g:Journey,sound:Sound,settings:HTML
       void listen()
       return
     }
+    if(box.open)return
     const index=names.findIndex(name=>name===key)
     if(index<0||!played||!enabled.checked)return
     if(settings.open)settings.addEventListener('close',()=>start(index),{once:true})
@@ -257,6 +290,7 @@ export function setupRepeat(host:HTMLElement,g:Journey,sound:Sound,settings:HTML
     try{
       const result=classify(audio,templates[language],kind)
       if(result==='correct'){
+        if(reward.checked)g.rewardRepeat(rate.valueAsNumber)
         show('win','读对啦！')
         sound.voice.say('读对啦！')
         timer=window.setTimeout(finish,2000)

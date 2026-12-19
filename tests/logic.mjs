@@ -885,7 +885,7 @@ test('K02 keyboard and routed movement scale in all four modes',()=>{
   }
   closeTo(g.x,tree.x)
 })
-test('K03 full charge duration and 60 second recovery',()=>{
+test('K03 full charge duration and 300 second recovery',()=>{
   for(const m of [1.5,2,3,5]){
     const g=at(start,[],{travel:'fly'})
     g.setMultiplier(m);g.toggleBoost()
@@ -894,14 +894,14 @@ test('K03 full charge duration and 60 second recovery',()=>{
     cruise(g,1)
     assert.equal(g.energy,0);assert.ok(!g.boosting)
     closeTo(g.distance,900)
-    cruise(g,59);closeTo(g.energy,118)
-    cruise(g,1);closeTo(g.energy,120);closeTo(g.distance,1350)
+    cruise(g,299);closeTo(g.energy,119.6)
+    cruise(g,1);closeTo(g.energy,120);closeTo(g.distance,3150)
   }
 })
 test('K04 any positive energy allows manual restart',()=>{
   const g=at(start,[],{energy:0})
   g.toggleBoost();assert.ok(!g.boosting)
-  advance(g,1);assert.ok(!g.boosting)
+  advance(g,5);assert.ok(!g.boosting)
   g.toggleBoost();cruise(g,1)
   closeTo(g.distance,3.5);assert.equal(g.energy,0)
   advance(g,1/60);g.toggleBoost();assert.ok(g.boosting)
@@ -910,12 +910,12 @@ test('K05 hover, arrival and automatic restart',()=>{
   const g=at(start,[],{travel:'fly'})
   g.setMultiplier(3);g.toggleBoost()
   cruise(g,20);closeTo(g.energy,60)
-  advance(g,15);closeTo(g.energy,90);assert.ok(g.boosting)
-  cruise(g,30);assert.equal(g.energy,0)
+  advance(g,15);closeTo(g.energy,66);assert.ok(g.boosting)
+  cruise(g,22);assert.equal(g.energy,0)
   const walk=at(start)
   walk.toggleBoost();go(walk,{x:3.5,z:32})
   const left=walk.energy
-  advance(walk,.5);closeTo(walk.energy,left+1)
+  advance(walk,.5);closeTo(walk.energy,left+.2)
   walk.press('ArrowLeft');advance(walk,.5);closeTo(walk.x,1.75)
 })
 test('K06 share switch and charge across takeoff and landing',()=>{
@@ -927,7 +927,7 @@ test('K06 share switch and charge across takeoff and landing',()=>{
     assert.equal(g.change.duration,2.4)
     advance(g,2.4)
     assert.equal(g.travel,mode);assert.ok(g.boosting)
-    closeTo(g.energy,energy+4.8)
+    closeTo(g.energy,energy+.96)
     const d=g.distance
     cruise(g,.1);closeTo(g.distance-d,mode==='fly'?1.5:.76)
     if(mode==='fly')go(g,lake)
@@ -938,7 +938,7 @@ test('K08 immediate rate change and 1x lockout',()=>{
   g.toggleBoost();cruise(g,15);closeTo(g.energy,90)
   g.setMultiplier(4);cruise(g,15);closeTo(g.energy,30)
   g.setMultiplier(1);g.toggleBoost();assert.ok(!g.boosting)
-  cruise(g,1);closeTo(g.energy,32)
+  cruise(g,1);closeTo(g.energy,30.4)
   g.setMultiplier(5);assert.ok(!g.boosting)
 })
 
@@ -1039,4 +1039,14 @@ test('D12 点击柱侧绕行不翻越柱顶，不跨空隙',()=>{
   g.target({x:1,z:-39})
   assert.equal(g.destination,undefined)
   assert.ok(g.invalid)
+})
+
+test('L19-L20 repeat reward uses full capacity and preserves boost state',()=>{
+  for(const [energy,percent,expected] of [[0,20,24],[72,20,96],[108,20,120],[120,20,120],[48,5,54],[48,100,120]]){
+    const g=at(start,[],{energy})
+    if(energy)g.toggleBoost()
+    g.rewardRepeat(percent)
+    closeTo(g.energy,expected)
+    assert.equal(g.boosting,energy>0)
+  }
 })

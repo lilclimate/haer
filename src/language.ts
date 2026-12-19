@@ -29,6 +29,7 @@ export const voiceLines={
   '这里暂时无法到达':'You can’t reach that spot.',
 }
 export const english={
+  '听听正确读音':'Listen to the word','跟读成功恢复能量':'Restore energy on success','能量恢复比例':'Energy restored',
   '听听我的录音':'Play my recording','停止回放':'Stop playback','输入音量':'Input level',
   '听到声音啦，读完请确认':'Sound detected. Confirm when ready.',
   '暂时无法回放':'Playback unavailable.',
