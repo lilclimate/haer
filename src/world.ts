@@ -1,3 +1,4 @@
+import {groundMaterialFactory} from './ground'
 import {groves} from './biomes'
 import {addStack,stacks,footRadius,grippable,buildColumns,columnAt,columns,high,hillAt,hills,inner,outer,radius as distanceTo,topRadius,wall} from './climbing'
 import * as T from 'three'
@@ -739,23 +740,28 @@ function meadowTexture(x0:number,z0:number,width:number,depth:number,scale:numbe
   return tex
 }
 function terrain(scene:T.Scene) {
-  const atlas=new T.MeshLambertMaterial({map:meadowTexture(-422,-337,864,648,4),vertexColors:true})
-  const original=new T.MeshLambertMaterial({map:meadowTexture(-134,-121,288,216,10),vertexColors:true})
-  const plain=new T.MeshLambertMaterial({vertexColors:true})
+  const material=groundMaterialFactory(dice(781))
+  const atlas=material(meadowTexture(-422,-337,864,648,4))
+  const original=material(meadowTexture(-134,-121,288,216,10))
+  const expanded=material(null)
   const palette=[0x9bd357,0x92bf7b,0x337455,0xd9eeff,0xeeb779,0xc95e39,0xffc354,0x423c50,0x20875b,0xb1e4ff].map(c=>new T.Color(c))
   const sand=new T.Color(0xffedb8),path=new T.Color(0xefbc7a),ice=new T.Color(0xeaffff)
+  const segments=paths.flatMap(line=>line.slice(1).map((end,i)=>[line[i],end]))
   const chunks=new Map<number,T.Mesh>()
   function make(x:number,z:number){
     const outer=x< -422||x>=442||z< -337||z>=311
     const border=x< -350||x>=370||z< -265||z>=143
     const center=x>=-134&&x<154&&z>=-121&&z<95
-    const mat=center?original:outer?plain:atlas
+    const mat=center?original:outer?expanded:atlas
     const [x0,z0,width,depth]=center?[-134,-121,288,216]:[-422,-337,864,648]
-    const n=outer?16:32
+    const n=32 // matching edge vertices on both sides of the atlas boundary
     const g=new T.PlaneGeometry(24,24,n,n)
     g.rotateX(-PI/2)
     const pos=g.getAttribute('position'),uv=g.getAttribute('uv')
-    const colors=[]
+    // Only segments within three metres of this chunk can influence its surface.
+    const nearby=segments.filter(([[a,b],[c,d]])=>
+      max(a,c)>=x-3&&min(a,c)<=x+27&&max(b,d)>=z-3&&min(b,d)<=z+27)
+    const colors=[],mixes=[]
     for(let k=0;k<pos.count;k++) {
       const a=x+12+pos.getX(k), b=z+12+pos.getZ(k)
       const y=landscape(a,b)
@@ -764,11 +770,20 @@ function terrain(scene:T.Scene) {
       const light=.98+.046*sin(.67*a-.3*b)+.046*cos(.19*a+.21*b)
       const ridge=ease((1-margin(a,b))/10)
       const tint=new T.Color(light*(1-.2*ridge),light*(1-.29*ridge),light*(1+.35*ridge))
+      const w=regions(a,b)
+      const bank=ease((9-shore(a,b))/7)
+      const road=ease((3-roadDistance(a,b,nearby))/1.8)
+      const land=(1-bank)*(1-road)
+      const frozen=w[3]+w[9]
+      mixes.push((w[0]+w[1]+w[2]+w[8])*land,
+        (w[5]+w[7])*land+road,
+        (w[4]+w[6])*land+bank*(1-road)*(1-frozen),
+        frozen*(1-road))
       if(border){
-        const w=regions(a,b),c=new T.Color(0,0,0)
+        const c=new T.Color(0,0,0)
         w.forEach((v,i)=>{if(v){c.r+=palette[i].r*v;c.g+=palette[i].g*v;c.b+=palette[i].b*v}})
-        c.lerp(w[9]>.5?ice:sand,ease((9-shore(a,b))/7))
-        c.lerp(path,ease((3-roadDistance(a,b,highways))/1.8))
+        c.lerp(w[9]>.5?ice:sand,bank)
+        c.lerp(path,road)
         if(Math.hypot(a,b-550)<19)c.copy(sand)
         if(lavaFlow(a,b))c.setHex(0xff4823)
         if(b< -670&&a<200)c.copy(ice)
@@ -777,6 +792,7 @@ function terrain(scene:T.Scene) {
       }
       colors.push(tint.r,tint.g,tint.b)
     }
+    g.setAttribute('terrainMix',new T.Float32BufferAttribute(mixes,4))
     g.setAttribute('color',new T.Float32BufferAttribute(colors,3))
     g.computeVertexNormals()
     const land=new T.Mesh(g,mat)
