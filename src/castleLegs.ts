@@ -8,6 +8,7 @@ const up=vec(0,1)
 // Sample the terrain relative to the castle's heading. One set of samples
 // levels the cabin, while each claw can grip a different point on the slope.
 export function localHeight(root:T.Group,x:number,z:number){
+  if(root.userData.curvature)return -.5*x*x*root.userData.curvature
   const cos=Math.cos(root.rotation.y),sin=Math.sin(root.rotation.y)
   return heightAt(root.position.x+x*cos+z*sin,root.position.z+z*cos-x*sin)-root.position.y
 }
@@ -92,7 +93,10 @@ function makeLeg(root:T.Group,body:T.Group,parts:ReturnType<typeof legMeshes>,in
     let toeYaw=0
     if(cycle===step){
       const dx=anchor.x-root.position.x,dz=anchor.z-root.position.z
-      const ax=dx*cos-dz*sin,az=dx*sin+dz*cos
+      const ax=dx*cos-dz*sin
+      // On a vertical face the local fore-aft axis points up the wall.
+      const pitch=root.rotation.x
+      const az=(dx*sin+dz*cos)*Math.cos(pitch)-(anchor.y-root.position.y)*Math.sin(pitch)
       const hold=(1-ease(p,.5,.906))*(walking?1:walk)
       x=T.MathUtils.lerp(x,ax,hold)
       z=T.MathUtils.lerp(z,az,hold)
@@ -109,7 +113,7 @@ function makeLeg(root:T.Group,body:T.Group,parts:ReturnType<typeof legMeshes>,in
     }
     state.landed=support&&step!==cycle
     if(state.landed){
-      anchor.set(root.position.x+x*cos+z*sin,0,root.position.z+z*cos-x*sin)
+      anchor.set(x,0,z).applyQuaternion(root.quaternion).add(root.position)
       soleYaw=heading;step=cycle
     }
     state.planted=support

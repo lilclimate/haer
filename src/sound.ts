@@ -107,6 +107,9 @@ export class Sound {
         this.air(850,.55,.21)
         for(let i=0;i<3;i++)this.tone(510+i*157,.15,.065,i*.115,355,'triangle')
         break
+      case 'wood':
+        this.tone(214,.13,.15,0,122,'triangle');this.tone(475,.08,.08,.03,245)
+        break
       case 'grip':
         this.tone(186,.16,.16,0,78);this.tone(695,.12,.05,.035,423,'triangle')
         this.air(1550,.16,.25);this.air(950,.25,.16,.074);this.air(2100,.09,.13,.14)

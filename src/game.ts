@@ -1,7 +1,8 @@
+import {grippable,columnAt,columnStep,wall,high} from './climbing'
 import {collect,duration,names as fruitNames,nearest,restoreHarvest,type Fruit,type Harvest} from './fruit'
 import type {Copy} from './language'
 import {areas, near, regions, start, spots, saveKey, smooth, type Point} from './places'
-import {canStand, canTravel, flightHeight, heightAt, isMountain, isWater, landingAt, nearBank, shoreTransfer, surface, type Travel} from './world'
+import {climbFace,snowBase,canStand, canTravel, flightHeight, heightAt, isMountain, isWater, landingAt, nearBank, shoreTransfer, surface, type Travel} from './world'
 import {route} from './nav'
 import {readTrip,type Trip} from './save'
 
@@ -9,7 +10,7 @@ import {readTrip,type Trip} from './save'
 // equipment stays selected until the new one can support the castle.
 export type Mode = 'idle'|'walking'|'opening'|'viewing'|'closing'
 type Change = {from:Travel,to:Travel,progress:number,duration:number,origin:Point,end:Point,yaw:number,turn:number}
-export type Cue = 'step'|'steam'|'exhale'|'claws'|'grip'|'inflate'|'paddle'|'splash'|'rotor'|'open'|'close'|'slide'|'lock'|'land'|'card'|'all'|'page'|'spot'|'hint'
+export type Cue = 'step'|'steam'|'exhale'|'claws'|'grip'|'wood'|'inflate'|'paddle'|'splash'|'rotor'|'open'|'close'|'slide'|'lock'|'land'|'card'|'all'|'page'|'spot'|'hint'
 export const stepLength=1.1
 export const movement:Record<string,[number,number]>={
   ArrowUp:[0,-1],KeyW:[0,-1],ArrowDown:[0,1],KeyS:[0,1],
@@ -217,7 +218,11 @@ export class Journey {
       if(shoreTransfer(this.travel,this.x,this.z))return ''
       return nearBank(this.x,this.z)?'沿岸找一找浅色沙滩':'先游到岸边'
     }
-    if(action==='climb')return canTravel('climb',this.x,this.z)?'':'先到山脚吧'
+    if(action==='climb'){
+      const col=columnAt(this.x,this.z)
+      if(col&&!grippable(col))return '这根柱子太细啦'
+      return climbFace(this.x,this.z)?'':'靠近山或粗柱再试试'
+    }
     return shoreTransfer(this.travel,this.x,this.z)?'':'先到水边的沙滩吧'
   }
   switchTravel(action:Travel){
@@ -250,7 +255,7 @@ export class Journey {
     }
     if(c.progress<1-1e-7)return
     this.speak(c.from==='fly'?(c.to==='swim'?'已降落到水面':'已降落到地面'):
-      ({walk:'开始行走啦',fly:'我们起飞啦',swim:'开始游泳啦',climb:'开始爬山啦'} as const)[c.to])
+      ({walk:'开始行走啦',fly:'我们起飞啦',swim:'开始游泳啦',climb:'开始攀爬啦'} as const)[c.to])
     this.travel=c.to;this.change=null;this.ignoreHeld();this.byBank=false
     if(c.origin.x!==c.end.x||c.origin.z!==c.end.z)this.help=false
     this.save()
@@ -300,10 +305,12 @@ export class Journey {
     if(!this.path.length){
       this.halt();this.invalid={...p,until:this.time+.86}
       if(this.travel==='walk'){
+        const pillar=columnAt(p.x,p.z)
         const from=surface('walk',this.x,this.z),to=surface('walk',p.x,p.z)
         if(from!==to&&(to==='cloud'||from==='cloud'))this.notify('选起飞，飞到对面吧')
         else if(isWater(p.x,p.z)||from!==to&&(from==='island'||to==='island'))this.notify('先在岸边的沙滩选游泳吧')
-        else if(isMountain(p.x,p.z))this.notify('先在山脚选爬山吧')
+        else if(pillar&&!grippable(pillar))this.notify('这根柱子太细啦')
+        else if(isMountain(p.x,p.z)||pillar)this.notify('靠近山壁或粗柱后选攀爬吧')
         else this.speak('这里暂时无法到达')
       }else if(this.travel==='swim')this.notify('沿岸找一找浅色沙滩')
       else this.speak('这里暂时无法到达')
@@ -378,7 +385,32 @@ export class Journey {
     let [dx,dz]=this.direction()
     const goal=this.path[0]
     if(goal){dx=goal.x-this.x;dz=goal.z-this.z}
-    const len=Math.hypot(dx,dz),step=Math.min(len,this.speed*dt)
+    const climbing=this.travel==='climb'
+    const col=climbing?columnAt(this.x,this.z):undefined
+    let scale=1
+    if(col&&(dx||dz)){
+      if(!goal){
+        const pos=columnStep(col,this.pos,dx,dz,this.speed*dt)
+        if(pos.blocked)this.notify('这里站不下，往旁边或下面爬吧')
+        dx=pos.x-this.x;dz=pos.z-this.z
+      }else{
+        const end=wall(col,goal.x,goal.z)
+        const rise=(Math.min(1,Math.max(0,end.t))-Math.min(1,Math.max(0,wall(col,this.x,this.z).t)))*high(col)
+        scale=Math.max(1,Math.abs(rise)/Math.max(1e-8,Math.hypot(dx,dz)))
+      }
+    }else if(climbing&&!goal&&(dx||dz)){
+      const face=climbFace(this.x,this.z)
+      if(face){
+        const x=this.x-face.x,z=this.z-(face===snowBase?-216:face.z)
+        // A projected click near the middle of a deck may be a few cm
+        // off-centre. Down on level ground leads south, not to a random face.
+        const angle=dz>0&&canStand(this.x,this.z)&&Math.hypot(x,z)<5?0:Math.atan2(x,z)
+        const sin=Math.sin(angle),cos=Math.cos(angle)
+        if(dz<0&&Math.hypot(x,z)<.1){this.halt();return}
+        ;[dx,dz]=[dx*cos+dz*sin,dz*cos-dx*sin]
+      }
+    }
+    const len=Math.hypot(dx,dz),step=Math.min(len,this.speed*dt/scale)
     if(len<1e-8){
       if(goal)this.path.shift()
       if(!this.path.length)this.halt()
@@ -391,7 +423,6 @@ export class Journey {
     }
     // A held key or a single click can traverse a whole mountain. Remember
     // BOTH edges of the platform even when the player never stops there.
-    const climbing=this.travel==='climb'
     const wasSafe=climbing&&canStand(this.x,this.z),willBeSafe=climbing&&canStand(nx,nz)
     if(wasSafe&&!willBeSafe)this.save()
     const foot=Math.floor(this.stepDistance/stepLength)
@@ -413,6 +444,7 @@ export class Journey {
         this.notify('能量已耗尽，恢复后可再次开启')
       }
     }
+    const travelled=col?Math.hypot(step,heightAt(nx,nz)-this.baseY):step
     this.x=nx;this.z=nz;this.mode='walking';this.help=false
     if(!wasSafe&&willBeSafe)this.save()
     if(this.travel==='swim'){
@@ -420,10 +452,10 @@ export class Journey {
       if(bank&&!this.byBank)this.notify('沿岸找一找浅色沙滩')
       this.byBank=bank
     }
-    this.distance+=step
+    this.distance+=travelled
     if(Math.floor(this.stepDistance/stepLength)!==foot){
       if(this.travel==='walk'||climbing){
-        this.cue(climbing?'grip':'step',-1)
+        this.cue(climbing?(col?.kind==='wood'?'wood':'grip'):'step',-1)
         this.cue('steam',-1)
       }
       if(this.travel==='swim')this.cue('paddle',-1)

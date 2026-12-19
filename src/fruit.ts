@@ -1,5 +1,5 @@
 import {start,type Point} from './places'
-import {bounds,canStand} from './world'
+import {bounds,canStand,surface} from './world'
 
 export const names=['西瓜','草莓','葡萄','苹果'] as const
 export const icons=['🍉','🍓','🍇','🍎']
@@ -12,7 +12,7 @@ const random=(lo:number,hi:number)=>lo+Math.random()*(hi-lo)
 const distance=(a:Point,b:Point)=>Math.hypot(a.x-b.x,a.z-b.z)
 
 function free(p:Point,others:Fruit[]){
-  return canStand(p.x,p.z)&&others.every(q=>distance(p,q)>8)
+  return surface('walk',p.x,p.z)==='mainland'&&canStand(p.x,p.z)&&others.every(q=>distance(p,q)>8)
     &&canStand(p.x-1,p.z)&&canStand(p.x+1,p.z)
     &&canStand(p.x,p.z-1)&&canStand(p.x,p.z+1)
 }

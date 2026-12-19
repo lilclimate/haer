@@ -1,3 +1,4 @@
+import {stacks,grippable,columns,hills} from './climbing'
 import {t,language} from './language'
 import {motifs} from './art'
 import {spots} from './places'
@@ -35,7 +36,7 @@ export function mapArt(){
     <path d="M-460-104Q-342-192-215-108L-178-31L-238-72L-305-44L-351-70L-393-31L-460-58ZM-468 80L-354 55L-332 113L-243 73L-180 120L-225 187L-281 151L-337 194L-480 121Z" fill="#bd6247" stroke="#ffbf77" stroke-width="12"/>
     <path d="M-480-350H470V-185Q280-120 160-141T-62-119T-260-162L-480-229Z" fill="#d3eef3"/>
     <path d="M-220-223Q-139-279-64-244T139-232T273-169" stroke="#f9fffb" stroke-width="39" fill="none"/>
-    ${peak(-147,-179,1.4,true)}${peak(92,-189,1.6,true)}${peak(-40,-213,1.8,true)}
+    ${peak(-40,-213,1.8,true)}
     ${repeat(70,i=>{
       const x=-121+i%14*29+8*Math.sin(i),z=-134+Math.floor(i/14)*21+4*Math.cos(i)
       if((z>-43&&x>0)||(z>-20&&x>-60))return ''
@@ -55,6 +56,9 @@ export function mapArt(){
       <path d="${roads}" stroke="#fff0ad" stroke-width="5"/>
       <path d="M${snowBase.x} ${snowBase.z}V-215" stroke="#357caa" stroke-width="6" stroke-dasharray="4 9"/>
     </g>
+    ${hills.map(p=>peak(p.x,p.z,p.z<-150?.84:.46,p.z<-150)).join('')}
+    ${stacks.filter(grippable).map(p=>`<path transform="translate(${p.x} ${p.z})" d="M-4 4Q0-5 4 4Z M-4-1v-3 M0-2v-4 M4-1v-3" stroke="#543626" stroke-width="2" fill="#fff7ca"/>`).join('')}
+    ${columns.filter(grippable).map(p=>`<g transform="translate(${p.x} ${p.z})" fill="#fff7ca"><circle r="12" fill="#294f49" stroke="#fff7ca" stroke-width="2"/><ellipse cy="4" rx="6" ry="4"/><circle cx="-6" cy="-3" r="2.4"/><circle cy="-6" r="2.6"/><circle cx="6" cy="-3" r="2.4"/></g>`).join('')}
     ${beaches.map(({land})=>`<g transform="translate(${land.x} ${land.z})">
       <ellipse rx="12" ry="9" fill="#fff0b5"/>
       <path d="M-10-3q5-4 10 0t10 0M-10 4q5-4 10 0t10 0" stroke="#28788a" stroke-width="3" fill="none"/>

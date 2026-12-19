@@ -116,6 +116,23 @@ try{
   })
   await withBrowser(continueGame)
 
+  // Close the browser on the back of a column, then on the open crown.
+  for(const [x,z,seconds,view] of [[-32,31,5,false],[-246,21,6,false],[-32,51,16,true]]){
+    await withBrowser(async(page,read,advance)=>{
+      await page.locator('#continue').evaluate(b=>b.click())
+      await page.keyboard.press('2')
+      assert.equal((await advance(1500)).travel,'climb')
+      await page.keyboard.down('w')
+      await advance(seconds*1000)
+      await page.keyboard.up('w')
+      if(view)await page.keyboard.press('Space')
+      expected=await advance(2200)
+      assert.equal(expected.mode,view?'viewing':'idle')
+      assert.ok(expected.player.y>4)
+    },{x,z,cards:[2],moved:true})
+    await withBrowser(continueGame)
+  }
+
   // Begin a second trip just below the snow trail with the other eleven
   // cards. From this point through reopening at 12/12 only real input writes.
   await withBrowser(async(page,read,advance)=>{

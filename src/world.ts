@@ -1,3 +1,4 @@
+import {addStack,stacks,footRadius,grippable,buildColumns,columnAt,columns,high,hillAt,hills,inner,outer,radius as distanceTo,topRadius,wall} from './climbing'
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { regions, spots } from './places'
@@ -58,7 +59,7 @@ function oldMargin(x:number,z:number) {
 function margin(x:number,z:number) {
   return min(x-bounds.minX,bounds.maxX-x,z-bounds.minZ,bounds.maxZ-z)
 }
-// The only ramp to the glacier is its south face. Its flat top has a
+// The southern trail is a landmark. The flat top has a
 // generous shoulder so a turning castle never stands on the lip.
 function glacier(x:number,z:number){
   return abs(x+40)<16 && z<-186 && z>-232
@@ -86,15 +87,14 @@ const reefs = [
 ]
 const buoys=Array.from({length:8},(_,i)=>[284+4.8*(i%2?1:-1),116+4.5*i])
 const signs:{x:number,z:number,angle:number,colour:number}[]=[]
-// The long east and west faces meet the same level summit. The narrower
-// north and south faces are cliffs, outside the two climbing trails.
+// Rounded footprint of the original mountain.
 function ridge(x:number,z:number) {
   const u=max(0,abs(x-summit.x)-6)/13
   const v=max(0,abs(z-summit.z)-4.5)/6.5
   return sqrt(u*u+v*v)
 }
 export function isMountain(x:number,z:number) {
-  return glacier(x,z) || abs(x-summit.x)<20 && abs(z-summit.z)<12 && ridge(x,z)<1.06
+  return !!hillAt(x,z) || glacier(x,z) || abs(x-summit.x)<20 && abs(z-summit.z)<12 && ridge(x,z)<1.06
 }
 export function onSummit(x:number,z:number) {
   return abs(x-summit.x)<=4.8 && abs(z-summit.z)<=3.4
@@ -114,6 +114,7 @@ function shore(x:number,z:number,legacy=false) {
   const outlet=legacy?(x>55?side-4.9:20):sqrt(sq(side)+sq(max(0,60-x,x-135)))-4.9
   return min(main,bay,outlet)
 }
+const canyonWall=columns.find(p=>p.kind==='cliff')!
 function landscape(x:number,z:number) {
   if (x<-306 && atCloud(x,z)<900) {
     const r=sqrt(atCloud(x,z))
@@ -127,6 +128,12 @@ function landscape(x:number,z:number) {
   const hills = .94+.52*sin(x*.11+z*.03)*cos(z*.12)+.39*sin(z*.065-x*.057)
     +.16*sin(z*.21+x*.14)+1.14*exp(-.011*(sq(x+7)+sq(z-17)))
   const y = .76*(1-exp(-d*.35))+ease(d/13)*hills + ease(d/8)*min(15-13.5*ease((z-52)/14),.085*border*border)*(.81+.21*sin(x*.37+z*.34))
+  if(Math.abs(x-canyonWall.x)<footRadius(canyonWall)){
+    const d=distanceTo(canyonWall,x,z)
+    if(d<footRadius(canyonWall))return y+(5-y)*ease((footRadius(canyonWall)-d)/5)
+  }
+  const hill=hillAt(x,z)
+  if(hill)return y+(hill.h-y)*clamp((hill.r-distanceTo(hill,x,z))/(hill.r-6))
   if(isMountain(x,z)){
     if(glacier(x,z)){
       const slope=clamp((-186-z)/23)
@@ -154,6 +161,17 @@ function deck(x:number,z:number) {
   return -1
 }
 export function heightAt(x:number,z:number) {
+  const p=columnAt(x,z)
+  if(p&&grippable(p)){
+    const {t}=wall(p,x,z)
+    if(t>=1)return high(p)
+    if(t>0){
+      // A horizontal orbit should stay level even above sloping ground.
+      const ground=landscape(x,z)
+      const base=p.kind==='cliff'?5:ground+(1.6-ground)*ease(t*6)
+      return base*(1-t)+high(p)*t
+    }
+  }
   const h = deck(x,z)
   return h>=0 ? h : landscape(x,z)
 }
@@ -167,6 +185,10 @@ function dry(x:number,z:number) {
   if (!(margin(x,z)>=0)) return false
   if(abs(z-92.5)<2.4&&x>284.6&&x<294)return false
   if(abs(z-12.24)<4.1&&abs(x+306)>5.6&&abs(x+306)<16.45)return false
+  const p=columnAt(x,z)
+  if(p&&distanceTo(p,x,z)<footRadius(p))return topRadius(p)>0&&distanceTo(p,x,z)<=topRadius(p)
+  const hill=hillAt(x,z)
+  if(hill)return distanceTo(hill,x,z)<=4
   if (isMountain(x,z)) return onSummit(x,z)||iceDeck(x,z)
   if(x<-310 && atCloud(x,z)<23*23)return atCloud(x,z)<=9*9
   if(x>=-318&&x<=-294&&abs(z-6)<9)return abs(z-6)<=2.6
@@ -219,11 +241,17 @@ function openLake(x:number,z:number,pad:number) {
   // The stream beyond the bridge has no swimming connection to either beach.
   return margin(x,z)>=0 && !(x>105 && z<-20) && shore(x,z)<=-pad && clearOfDecks(x,z,pad+.25)
 }
+export function climbFace(x:number,z:number){
+  const p=columnAt(x,z)
+  if(p)return grippable(p)&&(topRadius(p)||distanceTo(p,x,z)>=inner(p)-1e-7)?p:null
+  if(ridge(x,z)<=1.06||abs(x+40)<=23.5&&abs(z-7)<=13&&ridge(x,z)<1.4)return summit
+  if(abs(x+40)<=19&&z>=-235&&z<=-181.5)return snowBase
+  return hillAt(x,z,3)
+}
 export function canTravel(travel:Travel,x:number,z:number) {
   switch(travel){
     case 'walk': return canStand(x,z)
-    case 'climb': return abs(x-summit.x)<=23.5 && abs(z-summit.z)<=3.4 ||
-      abs(x+40)<=3.4 && z>=-220 && z<=-181.5
+    case 'climb': return !!climbFace(x,z)
     case 'swim': return openLake(x,z,2.05)
     case 'fly': return margin(x,z)>=0
   }
@@ -232,7 +260,9 @@ export function canTravel(travel:Travel,x:number,z:number) {
 // never silently climb a cliff, cross an ocean or change to flight.
 export function surface(travel:Travel,x:number,z:number) {
   if(travel==='swim')return z>84?'sea':'lake'
-  if(travel==='climb')return z<-100?'glacier':'ridge'
+  const face=climbFace(x,z)
+  if(travel==='climb')return face
+  if(travel==='walk'&&face&&'r' in face&&distanceTo(face,x,z)<=Number(face.r))return face
   if(travel==='fly')return 'air'
   if(onSummit(x,z))return 'ridge'
   if(iceDeck(x,z))return 'glacier'
@@ -315,7 +345,8 @@ for(const [points,colour,reverse] of [[WEST_ROAD,0xc44c31,true],[EAST_ROAD,0x258
     const angle=Math.atan2(b-d,c-a)+(reverse?PI:0)
     for(const side of [1,-1]){
       const px=x+side*5.3*sin(angle),pz=z+side*5.3*cos(angle)
-      if(oldMargin(px,pz)>-6||roadDistance(px,pz)<4||!canStand(px,pz)||
+      if(generated.some(p=>p.kind===7&&distanceTo(p,px,pz)<p.r+7)||
+        climbFace(px,pz)||oldMargin(px,pz)>-6||roadDistance(px,pz)<4||!canStand(px,pz)||
         spots.some(s=>sq(s.x-px)+sq(s.z-pz)<65) || abs(x+323)<3)continue
       signs.push({x:px,z:pz,angle,colour})
       plant(px,pz,.17,2.76,-1)
@@ -327,11 +358,29 @@ for(const [points,colour,reverse] of [[WEST_ROAD,0xc44c31,true],[EAST_ROAD,0x258
 // Keep the v1.0 placement sequence. Carve out only the new trails and beaches
 // afterwards so existing saves elsewhere never gain a tree under their feet.
 const cleared=new Set(generated.filter(p=>
+  p.kind>=0&&(hills.some(h=>distanceTo(h,p.x,p.z)<h.r+7)||
+    columns.some(c=>distanceTo(c,p.x,p.z)<footRadius(c)+6)||abs(p.x+40)<23&&p.z<-181&&p.z>-240||
+    abs(p.x+40)<26&&abs(p.z-7)<17)||
   abs(p.x-summit.x)<27 && abs(p.z-summit.z)<13 ||
   beaches.some(b=>sq(b.land.x-p.x)+sq(b.land.z-p.z)<49) ||
   roadDistance(p.x,p.z,trails)<4.85 ||
   p.kind>=0&&roadDistance(p.x,p.z,added)<4.85
 ))
+// Leave the approach ring clear, including at the world boundary.
+for(const p of generated){
+  if(p.kind!==7||cleared.has(p))continue
+  const shaft={x:p.x,z:p.z,r:p.r,h:landscape(p.x,p.z)+p.h,kind:'stack'}
+  if(margin(p.x,p.z)<p.r+6||stacks.some(q=>distanceTo(q,p.x,p.z)<q.r+p.r+8.2)||
+    columns.some(q=>distanceTo(q,p.x,p.z)<footRadius(q)+p.r+6)){
+    cleared.add(p)
+    continue
+  }
+  addStack(shaft)
+}
+for(const p of generated){
+  if(p.kind>=0&&p.kind!==7&&stacks.some(q=>distanceTo(q,p.x,p.z)<q.r+p.r+6.5))
+    cleared.add(p)
+}
 const features=generated.filter(p=>!cleared.has(p))
 for(const [key,nearby] of buckets)buckets.set(key,nearby.filter(p=>!cleared.has(p)))
 
@@ -342,6 +391,8 @@ function radius(p:Feature) {
   return p.kind===5||p.kind===7?p.r:.44*p.h
 }
 export function landingAt(x:number,z:number):'walk'|'swim'|null {
+  const col=columnAt(x,z)
+  if(col&&(!topRadius(col)||col.r<6||distanceTo(col,x,z)>col.r-4))return null
   if(margin(x,z)<2.7 || !clearOfDecks(x,z,3.4))return null
   // Ice eaves and the rock arch leave room for the balcony, not an open rotor.
   if(glacier(x,z)||atIsland(x,z)<24*24 || abs(x-284)<16&&z>140&&z<161)return null
@@ -370,6 +421,7 @@ function ceiling(x:number,z:number,r:number,top:number){
     }
 }
 for(const p of features)ceiling(p.x,p.z,radius(p)+2,landscape(p.x,p.z)+(p.kind===-1?p.h+3:p.h*1.06)+3.8)
+for(const p of [...hills,...columns])ceiling(p.x,p.z,p.r+2,p.h+5)
 ceiling(-40,-216,18,34)
 ceiling(-40,-201,12,22)
 ceiling(-340,-25,14,27)
@@ -535,7 +587,20 @@ function meadowTexture(x0:number,z0:number,width:number,depth:number,scale:numbe
       g.stroke()
     }
   }
-  // The two climbable sides are broken into rows of pale rock. The darker
+  for(const h of hills){
+    const colors=h.z<-150?['#7498bf','#9ec3dd','#c7e5f1','#f5ffff']:
+      h.x<-150?['#994c39','#bc6441','#e48a56','#efb677']:['#a68a58','#c29968','#deb47d','#9ebb63']
+    for(const [i,size] of [1,.83,.64,6/h.r].entries())
+      daub(h.x,h.z,h.r*size,h.r*size,colors[i])
+    const grain=dice(h.r*421)
+    for(let j=0;j<740;j++){
+      const angle=grain()*PI*2,d=grain()*h.r
+      if(d<4)continue
+      daub(h.x+d*sin(angle),h.z+d*cos(angle),.15+grain()*.93,.07+grain()*.18,
+        j%3?'#fff5bb45':'#5f3c2440',-angle)
+    }
+  }
+  // The two original trails are broken into rows of pale rock. The darker
   // cliff faces follow the exact rounded profile used by the height field.
   g.save()
   g.translate(summit.x,summit.z)
@@ -714,7 +779,7 @@ class Shape {
 function mountain(scene:T.Scene) {
   const s=new Shape(),rand=dice(710)
   for(const side of [-1,1]){
-    // Broken ledges on each non-climbable face and a mossy lip at the top.
+    // Broken ledges on each steep face and a mossy lip at the top.
     for(let row=0;row<3;row++){
       for(let j=-8;j<=8;j++){
         const x=summit.x+j*1.88+.46*rand(),z=summit.z+side*(5.43+row*1.79+rand()*.98)
@@ -733,7 +798,7 @@ function mountain(scene:T.Scene) {
   }
   const rocks=new T.Mesh(s.finish(),wood)
   rocks.castShadow=rocks.receiveShadow=true
-  rocks.userData.blocked=true
+  rocks.userData.blocked=false
   scene.add(rocks);pickSurfaces.push(rocks)
 }
 function crossings(scene:T.Scene) {
@@ -782,7 +847,7 @@ function featureModel(kind:number,variant:number) {
   if(kind===7){
     const rock=new T.CylinderGeometry(.93,1,1,7)
     for(let i=0;i<8;i++){
-      const w=1-i*.047+.044*cos(i*3+variant)
+      const w=.98+.028*cos(i*3+variant)
       s.add(rock,[0x9d4642,0xc36047,0xda805a,0xf4a773][(i+variant)%4],
         .067*sin(i),.059+.123*i,0,w,.16,w*.93,.015,i*.07,.037*cos(i))
     }
@@ -854,7 +919,12 @@ function woodland(scene:T.Scene) {
     mesh.scale.set(stone?f.r:f.h,f.h,stone?f.r:f.h)
     mesh.rotation.y=f.angle
     mesh.castShadow=mesh.receiveShadow=true
-    if(stone){mesh.userData.blocked=true;pickSurfaces.push(mesh)}
+    if(stone){
+      const shaft=f.kind===7?columnAt(f.x,f.z):undefined
+      mesh.userData.column=shaft
+      mesh.userData.blocked=!shaft||!grippable(shaft)
+      pickSurfaces.push(mesh)
+    }
     if(f.kind!==5)trees.push({mesh,h:f.h,fade:1})
     scene.add(mesh)
   }
@@ -1037,6 +1107,7 @@ function detailing(scene:T.Scene) {
 }
 export function createWorld(scene:T.Scene) {
   pickSurfaces.length=0
+  const tickColumns=buildColumns(scene,pickSurfaces)
   const tickLand=terrain(scene)
   mountain(scene)
   const tickWater=water(scene)
@@ -1046,6 +1117,7 @@ export function createWorld(scene:T.Scene) {
   const tickDetail=detailing(scene)
   return {
     update(time:number,dt:number,x:number,z:number,camera:T.Camera,y:number) {
+      tickColumns(x,z,y)
       tickLandscape(x,z,y,dt,time)
       tickLand(x,z,camera.position.z-z>38)
       tickWater(time)

@@ -8,11 +8,11 @@ const {outputFiles:[bundle]} = await build({
   stdin:{resolveDir:process.cwd(),contents:`
     export {Journey} from './src/game'
     export {start, spots, saveKey} from './src/places'
-    export {canStand,canTravel,landingAt,flightHeight,heightAt,climbBases,summit,snowBase,beaches,MAIN_ROAD,NORTH_ROAD} from './src/world'
+    export {canStand,canTravel,surface,landingAt,flightHeight,heightAt,climbBases,summit,snowBase,beaches,MAIN_ROAD,NORTH_ROAD} from './src/world'
   `},
   platform:'node',format:'esm',bundle:true,write:false
 })
-const {Journey,start,spots,saveKey,canStand,canTravel,landingAt,flightHeight,heightAt,climbBases,summit,snowBase,beaches,MAIN_ROAD,NORTH_ROAD} = await import(
+const {Journey,start,spots,saveKey,canStand,canTravel,surface,landingAt,flightHeight,heightAt,climbBases,summit,snowBase,beaches,MAIN_ROAD,NORTH_ROAD} = await import(
   'data:text/javascript;base64,'+Buffer.from(bundle.contents).toString('base64')
 )
 const original=Object.getOwnPropertyDescriptor(globalThis,'localStorage')
@@ -78,7 +78,7 @@ test('F02 每次交替承重都触发机械声与排烟，真正停步时只喘�
   for(const climbing of [false,true]){
     const g=climbing?at(climbBases[0]):new Journey()
     if(climbing)change(g,'climb')
-    const cues=track(g),key=climbing?'ArrowLeft':'ArrowUp'
+    const cues=track(g),key='ArrowUp'
     g.press(key)
     advance(g,2.35)
     const beats=Math.floor(g.distance/1.1)
@@ -390,12 +390,12 @@ function checkRestore(point,yaw,cards,travel='walk',open=false) {
 }
 test('A05 不自动换方式，远离山脚和湖边时说明下一步',()=>{
   const g=new Journey()
-  for(const [p,action,phrase] of [[lake,'swim','先到水边的沙滩吧'],[slope,'climb','先到山脚吧']]){
+  for(const [p,action,phrase] of [[lake,'swim','先到水边的沙滩吧'],[slope,'climb','靠近山或粗柱再试试']]){
     g.target(spots[0])
     g.target(p)
     assert.deepEqual(g.destination,undefined)
     assert.ok(g.invalid)
-    assert.match(g.message,action==='swim'?/游泳/:/爬山/)
+    assert.match(g.message,action==='swim'?/游泳/:/攀爬/)
     g.switchTravel(action)
     assert.equal(g.message,phrase)
     assert.equal(g.travel,'walk')
@@ -417,7 +417,7 @@ test('C06、C09 沿两侧连续攀爬，坡面退出原地恢复，备用落脚�
   advance(g,.7);g.save()
   checkRestore(climbBases[0],1.25,[2,4])
   advance(g,.6)
-  g.press('ArrowLeft')
+  g.target(climbBases[1])
   advance(g,5);g.save()
   const foot=JSON.parse(saved).safe
   assert.ok(foot.x<climbBases[0].x&&foot.x>-22)
@@ -731,13 +731,13 @@ test('D05 当前方式重选保留路线，变形期间连按、长按、点击�
   assert.equal(g.message,'先收起阳台，再出发')
   assert.equal(g.change,null)
 })
-test('D06 鼠标路线可接管，相册同步暂停爬山、游泳和飞行，关闭后无自动续走',()=>{
+test('D06 鼠标路线可接管，相册同步暂停攀爬、游泳和飞行，关闭后无自动续走',()=>{
   for(const [from,mode,target] of [[climbBases[0],'climb',summit],[beaches[0].land,'swim',lake],[start,'fly',lake]]){
     const g=at(from)
     change(g,mode)
     g.target(target);advance(g,2)
     assert.ok(g.destination)
-    const x=g.x,k=mode==='climb'?'KeyD':'KeyA'
+    const x=g.x,k=mode==='climb'?'KeyS':'KeyA'
     g.press(k);advance(g,.2);g.release(k)
     assert.equal(g.destination,undefined)
     assert.ok(mode==='climb'?g.x>x:g.x<x)
@@ -780,7 +780,7 @@ test('D01–D04 各种方式遇到边界都能停下、反向离开',()=>{
 test('J01–J04 only reachable walking targets can be picked; input never queues',()=>{
   const g=new Journey()
   const fruit=g.harvest.fruit
-  assert.ok(fruit.every(p=>canStand(p.x,p.z)))
+  assert.ok(fruit.every(p=>canStand(p.x,p.z)&&surface('walk',p.x,p.z)==='mainland'))
   assert.equal(new Set(fruit.map(p=>p.kind)).size,4)
   assert.deepEqual(g.harvest.counts,[0,0,0,0])
   for(const mode of ['fly','climb','swim']){
@@ -940,4 +940,103 @@ test('K08 immediate rate change and 1x lockout',()=>{
   g.setMultiplier(1);g.toggleBoost();assert.ok(!g.boosting)
   cruise(g,1);closeTo(g.energy,32)
   g.setMultiplier(5);assert.ok(!g.boosting)
+})
+
+function holdClimb(g,key,seconds){
+  g.press(key);advance(g,seconds);g.release(key)
+}
+test('D07 六座新山、原山及雪峰的多面入口和垂直岩壁',()=>{
+  for(const [x,z,r,h] of [[-147,-179,20,19],[92,-189,21,21],[148,3,18,14],[14,-90,17,16],[243,43,16,12],[-185,-14,20,18]]){
+    for(let i=0;i<8;i++){
+      const a=i*Math.PI/4
+      const base={x:x+(r+1)*Math.sin(a),z:z+(r+1)*Math.cos(a)}
+      assert.ok(canStand(base.x,base.z),JSON.stringify(base))
+      const g=at(base)
+      change(g,'climb')
+      holdClimb(g,'KeyW',16)
+      assert.equal(g.baseY,h)
+      go(g,base);change(g,'walk')
+    }
+  }
+  for(const [x,z,top] of [[-40,-6,summit],[-40,20,summit],[-58,-216,spots[7]],[-22,-216,spots[7]],[-40,-234,spots[7]]]){
+    assert.ok(canStand(x,z))
+    const g=at({x,z})
+    change(g,'climb');go(g,top);go(g,{x,z})
+  }
+  const g=at({x:-246,z:21})
+  change(g,'climb');holdClimb(g,'KeyW',2)
+  assert.ok(g.baseY>2&&g.baseY<5)
+  assert.equal(g.travel,'climb')
+  holdClimb(g,'KeyW',5)
+  const y=g.baseY
+  assert.ok(y>5&&y<22)
+  holdClimb(g,'KeyA',2)
+  assert.ok(g.x<-247&&Math.abs(g.baseY-y)<1)
+  holdClimb(g,'KeyW',15)
+  assert.equal(g.baseY,22)
+})
+test('D08 石、木、建筑柱可绕行，细柱拒绝',()=>{
+  for(const [x,z] of [[-32,51],[1,-36.4],[-114,14.5]]){
+    const g=at({x,z})
+    change(g,'climb');holdClimb(g,'KeyW',5)
+    const y=g.baseY
+    assert.ok(y>4)
+    holdClimb(g,'KeyD',1.6)
+    assert.ok(g.x>x+1)
+    assert.ok(Math.abs(y-g.baseY)<1)
+    holdClimb(g,'KeyS',10);change(g,'walk')
+  }
+  const g=at({x:-14,z:48})
+  assert.equal(g.reason('climb'),'这根柱子太细啦')
+  g.switchTravel('climb');assert.equal(g.change,null)
+})
+test('D09 宽柱顶站稳、观景、起飞，空间不足保留站姿',()=>{
+  for(const [x,z,fly] of [[-32,51,true],[198,40,false]]){
+    const g=at({x,z})
+    change(g,'climb');holdClimb(g,'KeyW',15)
+    toggle(g);assert.equal(g.mode,'viewing')
+    assert.equal(g.cards.size,0)
+    toggle(g);change(g,'walk')
+    if(fly)change(g,'fly')
+    else assert.equal(g.reason('fly'),'换个空旷的地方吧')
+  }
+})
+test('D10 柱顶过窄或受遮挡时保持抓附',()=>{
+  for(const [x,z,h] of [[1,-36.4,13],[-114,14.5,10]]){
+    const g=at({x,z})
+    change(g,'climb');holdClimb(g,'KeyW',18)
+    assert.ok(Math.abs(g.baseY-h)<.01)
+    assert.ok(g.reason('fly')&&g.balconyReason)
+    const pos=g.pos;advance(g,2);assert.deepEqual(g.pos,pos)
+    holdClimb(g,'KeyS',16);change(g,'walk')
+  }
+})
+test('D11 柱背、岩壁和展开的柱顶续玩',()=>{
+  for(const [x,z,time] of [[-32,31,5],[-246,21,7],[-32,51,16]]){
+    const g=at({x,z})
+    change(g,'climb');holdClimb(g,'KeyW',time)
+    if(time===16)toggle(g)
+    g.save()
+    const loaded=checkRestore(g.pos,g.yaw,[],'climb',time===16)
+    assert.equal(loaded.baseY,g.baseY)
+    if(time!==16){
+      holdClimb(loaded,'KeyS',1)
+      assert.ok(loaded.baseY<g.baseY)
+    }
+  }
+})
+test('D12 点击柱侧绕行不翻越柱顶，不跨空隙',()=>{
+  const g=at({x:-32,z:51})
+  g.target({x:-32,z:47})
+  assert.match(g.message,/攀爬/)
+  change(g,'climb');go(g,{x:-32,z:47})
+  g.target({x:-32,z:35})
+  for(let i=0;i<1800&&g.destination;i++){
+    g.tick(1/60)
+    assert.ok(g.baseY<12)
+  }
+  assert.ok(Math.abs(g.z-35)<.01)
+  g.target({x:1,z:-39})
+  assert.equal(g.destination,undefined)
+  assert.ok(g.invalid)
 })

@@ -1,3 +1,4 @@
+import {topRadius,grippable,wallTilt,hills,columnAt,high,inner,outer,polar,pose,wall,type Column} from './climbing'
 import {fruitView} from './fruitView'
 import {horizon} from './sky'
 import * as T from 'three'
@@ -142,6 +143,17 @@ export function createView(g:Journey,host:HTMLElement){
     if(!hit)return null
     hitPoint.copy(hit.point)
     const {x,z}=hit.point
+    const col:Column|undefined=hit.object.userData.column
+    if(col&&grippable(col)){
+      const {angle:a,d}=wall(col,x,z)
+      if(topRadius(col)&&hit.point.y>=col.h-.01)
+        return {...polar(col,Math.min(d,topRadius(col)-.01),a),blocked:false}
+      const base=polar(col,outer(col),a)
+      const floor=heightAt(base.x,base.z)
+      const t=clamp((hit.point.y-floor)/(high(col)-floor))
+      if(t===1&&topRadius(col))return {...polar(col,topRadius(col)-.01,a),blocked:false}
+      return {...polar(col,outer(col)+(inner(col)-outer(col))*t,a),blocked:false}
+    }
     return {x,z,blocked:!!hit.object.userData.blocked}
   }
   function project(x:number,z:number){
@@ -191,7 +203,12 @@ export function createView(g:Journey,host:HTMLElement){
       const gap=spots[id].z-edge-z
       return smooth((halfWidth+8-Math.abs(spots[id].x-x))/8)*smooth((30-gap)/19)*smooth((gap+4)/5)
     }
-    const cliff=Math.max(cliffView(x,z),behind(7,14,15),behind(11,12,14))*(1-air)
+    const col=columnAt(x,z)
+    const attached=col&&climb?wall(col,x,z):null
+    const grip=attached&&col?wallTilt(col,attached.t):0
+    const rock=hills.reduce((v,h)=>Math.max(v,
+      smooth((h.r+6-Math.abs(x-h.x))/7)*smooth((h.z-z)/6)*smooth((h.r+20+z-h.z)/14)),0)
+    const cliff=Math.max(rock,cliffView(x,z),behind(7,14,15),behind(11,12,14))*(1-air)
     const pan=followX+(29-followX)*vista-Math.sign(x-summit.x)*base*5.6
     const skyView=dusk+rainbow
     const lift=9.25+6*Math.max(climb,vista)*(1-skyView)+5*base+14*cliff+13*air+
@@ -201,8 +218,8 @@ export function createView(g:Journey,host:HTMLElement){
     const focus=2.46+.75*open*smooth((14-distance(4))/9)-.56*swim+2.86*glacierTrail+
       2.87*lighthouse+1.65*skyView
     const altitude=clamp(followY-Math.max(0,heightAt(followX,followZ)),0,21)
-    camera.lookAt(pan,followY+focus-air*(1.6+altitude*.47)*(1-approach),
-      followZ-2.25+air*1.8-4*glacierTrail-11*approach)
+    camera.lookAt(pan,followY+focus-grip*2.3-air*(1.6+altitude*.47)*(1-approach),
+      followZ-2.25+grip*3.2+air*1.8-4*glacierTrail-11*approach)
     camera.updateMatrixWorld()
     const shade=smooth((21-distance(5))/14)*(1-air)
     sky(x,z,shade,vista,dusk)
@@ -212,17 +229,35 @@ export function createView(g:Journey,host:HTMLElement){
     const pullback=panorama*25+28*approach+18*glacierTrail+12*wideWater
     fog.near=29-shade*10+pullback;fog.far=83-shade*24+pullback
     sun.position.set(x-17,y+31,z+11);sun.target.position.set(x,y,z-4)
-    castle.root.position.set(x,y,z);castle.root.rotation.y=g.yaw
+    castle.root.position.set(x,y,z);castle.root.rotation.set(0,g.yaw,0,'YXZ')
+    castle.root.userData.curvature=0
+    if(col&&grip)pose(castle.root,col,x,z)
     castle.update(g,dt)
     world.update(t,dt,x,z,camera,y)
     sites.update(t,dt,x,z,g.yaw,g.active,g.elapsed)
     tracks()
+    contact.visible=!col||y>=col.h||y<3
     contact.scale.x=4.5+open*2;contact.material.opacity=1-.72*air;lay(contact,x,z,.044)
     ring.visible=g.hint>=0
     if(ring.visible){ring.material.opacity=.91+.09*Math.sin(t*4);lay(ring,x,z,.071)}
     const target=g.destination
     for(const [name,mark] of targets)mark.visible=!!target&&name===g.travel
-    if(target)lay(targets.get(g.travel)!,target.x,target.z,.094)
+    if(target){
+      const mark=targets.get(g.travel)!
+      const pillar=g.travel==='climb'&&columnAt(target.x,target.z)
+      const face=pillar&&wall(pillar,target.x,target.z)
+      if(pillar&&face&&face.t>0&&face.t<=1){
+        const point=polar(pillar,pillar.r+.14,face.angle)
+        mark.position.set(point.x,heightAt(target.x,target.z),point.z)
+        mark.rotation.set(0,face.angle,0)
+        const vertices=mark.geometry.attributes.position
+        for(let i=0;i<vertices.count;i++)vertices.setZ(i,0)
+        vertices.needsUpdate=true
+      }else{
+        mark.rotation.set(-Math.PI/2,0,0)
+        lay(mark,target.x,target.z,.094)
+      }
+    }
     no.visible=!!g.invalid
     if(g.invalid){
       no.material.map=rejected.get(g.travel)!

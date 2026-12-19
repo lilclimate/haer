@@ -165,7 +165,7 @@ async function suite(lang){
   for(const k of ['ArrowUp','ArrowLeft']){await p.keyboard.down(k);await tick(500);await p.keyboard.up(k)}
   assert.ok((await log()).every(e=>e[0]!=='start'))
   await seed({...trip,x:-19,z:7})
-  await action('2','开始爬山啦');await action('1','开始行走啦')
+  await action('2','开始攀爬啦');await action('1','开始行走啦')
   await seed({...trip,x:10,z:24})
   await action('3','开始游泳啦')
   pass('I02')

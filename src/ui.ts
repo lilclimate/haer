@@ -10,7 +10,7 @@ import type {Sound} from './sound'
 import type {Travel} from './world'
 
 const ways:Travel[]=['walk','climb','swim','fly']
-const names={walk:'行走',climb:'爬山',swim:'游泳',fly:'飞行'} as const
+const names={walk:'行走',climb:'攀爬',swim:'游泳',fly:'飞行'} as const
 
 export function createUI(host:HTMLElement,g:Journey,sound:Sound,render:()=>void){
   const hud=document.createElement('div')

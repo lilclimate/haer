@@ -1,3 +1,4 @@
+import {columnAt,columnRoute} from './climbing'
 import type {Point} from './places'
 import {canTravel,paths,surface,type Travel} from './world'
 
@@ -119,6 +120,8 @@ function grid(from:Point,to:Point,travel:Travel,spacing:number):Point[]{
 }
 export function route(from:Point,to:Point,travel:Travel='walk'):Point[]{
   if(!canTravel(travel,to.x,to.z) || surface(travel,from.x,from.z)!==surface(travel,to.x,to.z))return []
+  const col=columnAt(from.x,from.z)
+  if(travel==='climb'&&col)return columnRoute(col,from,to)
   if(clear(from,to,travel))return [to]
   const far=distance(from,to)>40
   if(far && travel==='walk'){

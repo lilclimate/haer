@@ -5,12 +5,13 @@ import {build} from 'esbuild'
 const {outputFiles:[file]}=await build({
   stdin:{resolveDir:process.cwd(),contents:`
     export * from './src/world'
+    export {hills,columns,stacks,grippable,footRadius,polar} from './src/climbing'
     export * from './src/places'
     export {route,clear} from './src/nav'
     export {Journey} from './src/game'
   `},platform:'node',format:'esm',bundle:true,write:false
 })
-const {bounds,beaches,spots,areas,start,regions,snowBase,takeoff,canTravel,
+const {surface,hills,columns,stacks,grippable,footRadius,polar,bounds,beaches,spots,areas,start,regions,snowBase,takeoff,canTravel,
   heightAt,landingAt,flightHeight,route,clear,MAIN_ROAD,CROSS_ROAD,paths,Journey}=await import(
   'data:text/javascript;base64,'+Buffer.from(file.contents).toString('base64'))
 Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{getItem:()=>null,setItem(){}}})
@@ -143,5 +144,81 @@ test('G06 每段道路双向畅通，远点改选与新旧区域交界处安全�
   for(const [x,z] of [[-111,23],[131,25],[-44,-96],[-40,-216],[-340,-25],[284,151],[277,92]]){
     assert.ok(canTravel('fly',x,z))
     assert.ok(flightHeight(x,z)>=heightAt(x,z)+4)
+  }
+})
+
+test('D07–D12 从出生点步行往返每座新山和每根柱子，检查各个朝向',()=>{
+  for(const p of [...hills,...columns]){
+    const column='kind' in p
+    const r=column?footRadius(p)+.5:p.r+1
+    const base=polar(p,r,0)
+    for(const [a,b] of [[start,base],[base,start]]){
+      const way=route(a,b)
+      assert.ok(way.length,`unreachable: ${JSON.stringify([a,b])}`)
+      let prev=a
+      for(const next of way){assert.ok(clear(prev,next));prev=next}
+    }
+    for(let i=0;i<36;i++){
+      const angle=i*Math.PI/18
+      const foot=polar(p,r,angle)
+      assert.ok(canTravel('walk',foot.x,foot.z),JSON.stringify(foot))
+      assert.equal(canTravel('climb',foot.x,foot.z),!column||grippable(p))
+      if(column&&!grippable(p))continue
+      const g=at(foot)
+      change(g,'climb')
+      const halfway=polar(p,column?p.r:p.r*.68,angle)
+      go(g,halfway)
+      assert.ok(g.baseY>3)
+      go(g,foot)
+      change(g,'walk')
+    }
+  }
+})
+
+test('D07 老山峰和冰晶雪峰每隔十度从山脚上爬、横移、登顶和返程',()=>{
+  for(const peak of [{x:-40,z:7},spots[7]]){
+    for(let i=0;i<36;i++){
+      const a=i*Math.PI/18
+      let foot
+      for(let d=40;d>5;d-=.25){
+        const p=polar(peak,d,a)
+        if(canTravel('walk',p.x,p.z)&&surface('climb',p.x,p.z)===surface('climb',peak.x,peak.z)){
+          foot=p
+          break
+        }
+      }
+      assert.ok(foot,`入口 ${peak.z} / ${i*10}°`)
+      const g=at(foot)
+      change(g,'climb')
+      g.press('KeyW')
+      advance(g,4)
+      g.release('KeyW')
+      const before=g.pos
+      g.press('KeyD');advance(g,.4);g.release('KeyD')
+      assert.ok(Math.hypot(g.x-before.x,g.z-before.z)>.4)
+      go(g,peak)
+      assert.equal(g.baseY,peak.z===7?12:18)
+      go(g,foot);change(g,'walk')
+    }
+  }
+})
+
+test('D08 原有峡谷红岩柱按粗细判断，从四面抓附或提示太细',()=>{
+  const wide=stacks.filter(grippable)
+  console.log('峡谷岩柱',stacks.length,'可攀爬',wide.length)
+  assert.ok(wide.length>0&&wide.length<stacks.length)
+  for(const p of stacks)for(let i=0;i<4;i++){
+    const angle=i*Math.PI/2
+    const base=polar(p,footRadius(p)+.5,angle)
+    assert.ok(canTravel('walk',base.x,base.z),JSON.stringify(p))
+    const g=at(base)
+    if(!grippable(p)){
+      assert.equal(g.reason('climb'),'这根柱子太细啦')
+      continue
+    }
+    change(g,'climb')
+    go(g,polar(p,p.r,angle))
+    assert.ok(g.baseY>3)
+    go(g,base);change(g,'walk')
   }
 })

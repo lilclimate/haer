@@ -99,7 +99,7 @@ export async function verifyTravel({page,seed,advance,state,click,snap,go}){
   await snap('foothill')
   await click('#climb');await arrive('climb')
   await snap('trail')
-  await hold('ArrowLeft',5400)
+  await hold('ArrowUp',5400)
   await press('Space')
   assert.equal((await state()).note,'爬到平地再打开阳台吧')
   await advance(200);await snap('climb')
