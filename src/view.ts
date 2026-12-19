@@ -1,4 +1,5 @@
 import {topRadius,grippable,wallTilt,hills,columnAt,high,inner,outer,polar,pose,wall,type Column} from './climbing'
+import {schoolView} from './schoolView'
 import {fruitView} from './fruitView'
 import {horizon} from './sky'
 import * as T from 'three'
@@ -65,6 +66,7 @@ export function createView(g:Journey,host:HTMLElement){
   sun.shadow.mapSize.set(1536,1536);sun.shadow.bias=-.00035;sun.shadow.normalBias=.026
   sun.shadow.camera.updateProjectionMatrix()
   scene.add(hemi,sun,sun.target,new T.DirectionalLight(0xd7edff,.29))
+  const drawSchool=schoolView(scene,renderer)
   const drawFruit=fruitView(scene)
   const sky=horizon(scene),world=createWorld(scene),sites=createSpots(scene),castle=createCastle(scene)
   const plane=new T.PlaneGeometry(1,1,16,16)
@@ -236,7 +238,10 @@ export function createView(g:Journey,host:HTMLElement){
     const pullback=40*polarView+panorama*25+28*approach+18*glacierTrail+12*wideWater
     fog.near=29-shade*10+pullback;fog.far=83-shade*24+pullback-rain*14-forest*9
     sun.position.set(x-17,y+31,z+11);sun.target.position.set(x,y,z-4)
-    castle.root.position.set(x,y,z);castle.root.rotation.set(0,g.yaw,0,'YXZ')
+    const phase=1-g.jumping
+    const hop=g.jumping?Math.max(0,Math.sin((phase-.22)*Math.PI/.7)):0
+    castle.root.scale.y=1-(phase<.22?.17*Math.sin(phase*Math.PI/.22):0)
+    castle.root.position.set(x,y+hop*2,z);castle.root.rotation.set(0,g.yaw,0,'YXZ')
     castle.root.userData.curvature=0
     if(col&&grip)pose(castle.root,col,x,z)
     castle.update(g,dt)
@@ -270,7 +275,7 @@ export function createView(g:Journey,host:HTMLElement){
       no.material.map=rejected.get(g.travel)!
       no.position.copy(hitPoint);no.material.opacity=clamp((g.invalid.until-t)*4)
     }
-    drawFruit(g)
+    drawFruit(g);drawSchool(g)
     renderer.render(scene,camera)
   }
   function resize(){

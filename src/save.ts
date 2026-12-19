@@ -6,6 +6,7 @@ import type {Harvest} from './fruit'
 type Footing = Point & {yaw:number}
 export type Trip = Footing & {
   energy?:number
+  school?:import("./classroom").School
   harvest?:Harvest
   version:2
   y:number
@@ -52,7 +53,7 @@ export function readTrip(){
       open:valid&&data.open===true&&travel!=='fly'&&(travel!=='climb'||onLand),
       safe:(!valid||travel==='walk'||travel==='climb'&&onLand)?restored:safe??fallback,
       energy:typeof data.energy==='number'&&data.energy>=0&&data.energy<=120?data.energy:120,
-      harvest:data.harvest,cards,help:data.moved!==true&&!cards.size,
+      school:data.school,harvest:data.harvest,cards,help:data.moved!==true&&!cards.size,
       reason:valid?'':safe?'原来的位置不安全，已回到最近的落脚点':'原来的位置不安全，已回到草坡岔路口'
     } as const
   }catch{return 'error'}

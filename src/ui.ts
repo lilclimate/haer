@@ -1,3 +1,5 @@
+import {imageTag} from './schoolView'
+import {bagOrder,packs,label} from './classroom'
 import {setupRepeat} from './repeat'
 import {groups as catalogue} from './groups'
 import {icons as fruitIcons,names as fruitNames,duration} from './fruit'
@@ -104,7 +106,7 @@ export function createUI(host:HTMLElement,g:Journey,sound:Sound,render:()=>void)
       <input type="range" id="reward-percent" min="5" max="100" step="5" value="20">
     </label>`
   host.append(hud,settings)
-  setupRepeat(host,g,sound,settings)
+  const updateSchool=setupRepeat(host,g,sound,settings)
   const el=(id:string)=>host.querySelector<HTMLElement>('#'+id)!
   const btn=(id:string)=>el(id) as HTMLButtonElement
   const transform=btn('transform'),verb=el('verb'),glyph=el('glyph'),album=btn('album')
@@ -152,7 +154,7 @@ export function createUI(host:HTMLElement,g:Journey,sound:Sound,render:()=>void)
     const target=g.picking?.target??g.nearby
     const action=g.travel==='fly'||g.travel==='swim'?'捕获':'采摘'
     if(meter.getAttribute("aria-label")!==t(action))meter.setAttribute("aria-label",t(action))
-    const title=(target?fruitIcons[target.kind]+' ':'')+t(action)
+    const title=(target&&target.kind>=0?fruitIcons[target.kind]+' ':'')+t(action)
     if(pick.textContent!==title)pick.textContent=title
     pick.disabled=!!g.picking||!target
     bag.disabled=g.busy
@@ -173,7 +175,8 @@ export function createUI(host:HTMLElement,g:Journey,sound:Sound,render:()=>void)
         }).join('')
         return items?'<h2>'+t(title)+'</h2>'+items:''
       }).join('')
-      el('contents').innerHTML=rows||'<p>'+t('包裹还是空的，去摘水果、捕鱼或捕鸟吧')+'</p>'
+      const toys=bagOrder.map(w=>g.school.counts[w.en]?'<p>'+imageTag(w)+label(w)+'<b>× '+g.school.counts[w.en]+'</b></p>':'').join('')
+      el('contents').innerHTML=rows+(toys?'<h2>'+(language==='zh'?'课堂':'Classroom')+'</h2>'+toys:'')||'<p>'+t('包裹还是空的，去摘水果、捕鱼或捕鸟吧')+'</p>'
     }
   }
   gear.onclick=()=>settings.showModal()
@@ -281,7 +284,9 @@ export function createUI(host:HTMLElement,g:Journey,sound:Sound,render:()=>void)
       if(near>=0)say('可以打开阳台看看啦',true)
     }
   }
+  let lessonTab=false,selected=-1
   function update(){
+    updateSchool()
     updateBoost()
     if(!document.querySelector('#repeat[open]'))updateVoice()
     if(shownLanguage!==language)refreshLabels()
@@ -361,13 +366,25 @@ export function createUI(host:HTMLElement,g:Journey,sound:Sound,render:()=>void)
       earned.style.opacity=String(clamp(v*2)*(1-u**4))
     }
     journal.hidden=!g.album
-    if(!g.album){detail=-2;return}
+    if(!g.album){lessonTab=false;selected=-1;detail=-2;return}
     if(detail===g.detail&&page===g.albumPage)return
     detail=g.detail;page=g.albumPage
     journal.classList.toggle('detail',detail>=0)
     if(detail>=0){pages.innerHTML=postcard(detail);return}
+    const zh=language==='zh'
+    const tabs=`<nav class="lesson-tabs"><button id="postcards" aria-pressed="${!lessonTab}">${zh?'明信片':'Postcards'}</button><button id="lessons" aria-pressed="${lessonTab}">${zh?'课程卡':'Lessons'}</button></nav>`
+    if(lessonTab){
+      const p=packs[selected]
+      const title=(lesson:typeof packs[number])=>lesson.title+(zh?' · '+lesson.zh:'')+' · '+lesson.date
+      pages.innerHTML=tabs+'<section class="lesson-grid">'+(p?
+        '<button class="lesson-title" data-pack="-1">‹ '+title(p)+'</button>'+p.words.map(w=>{
+          const record=g.school.learned[w.en]
+          return `<button data-word="${w.en}" ${record?'':'disabled'}>${imageTag(w)}${label(w)}${record?.stage===4?' ★':''}</button>`
+        }).join(''):packs.map((lesson,i)=>`<button data-pack="${i}">${imageTag(lesson.words[0])}${title(lesson)}</button>`).reverse().join(''))+'</section>'
+      return
+    }
     const start=[0,3,6,8][page-1]
-    pages.innerHTML=`<header>${icons.leaf}<h1>${t('旅行相册')}</h1>${icons.leaf}</header>
+    pages.innerHTML=tabs+`<header>${icons.leaf}<h1>${t('旅行相册')}</h1>${icons.leaf}</header>
       <div id="spread">${areas.slice(start,start+(page<3?3:2)).map((name,i)=>`<div class="chapter"><h2>${t(name)}</h2>
       ${[0,1].map(j=>(start+i)*2+j).map(n=>g.cards.has(n)?`<button class="card" data-id="${n}">${postcard(n)}</button>`:`<div class="empty" aria-label="${t('未发现')}">${icons.leaf}</div>`).join('')}</div>`).join('')}</div>
       <footer>✦ &nbsp; ${total} / ${spots.length} &nbsp; ✦
@@ -381,6 +398,11 @@ export function createUI(host:HTMLElement,g:Journey,sound:Sound,render:()=>void)
     btn('next').onclick=()=>{g.turnPage(page+1);update()}
   }
   pages.addEventListener('click',e=>{
+    const button=(e.target as HTMLElement).closest('button')
+    if(button?.dataset.word){sound.voice.english(button.dataset.word);return}
+    if(button&&(button.id==='lessons'||button.id==='postcards'||button.dataset.pack)){
+      lessonTab=button.id!=='postcards';selected=Number(button.dataset.pack??-1);detail=-2;update();return
+    }
     const target=(e.target as HTMLElement).closest<HTMLElement>('[data-id]')
     if(target&&g.album){g.detail=Number(target.dataset.id);sound.play('page',-1);update()}
   })

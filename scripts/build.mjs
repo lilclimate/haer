@@ -1,3 +1,4 @@
+import './lessons.mjs'
 import {build} from 'esbuild'
 import {readFile,writeFile} from 'node:fs/promises'
 const {outputFiles:[file]} = await build({

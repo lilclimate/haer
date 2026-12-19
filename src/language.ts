@@ -2,6 +2,8 @@
 // until a message expires, so changing language never restarts its timer.
 import wildlife from './wildlife.json'
 export const voiceLines={
+  '没听清，再说一次吧':'Please say that again.',
+  '站在地上才能跳哦':'Stand on land to jump.',
   ...wildlife,
   '跟我读一读吧':'Say it with me!',
   '没听到声音哦，请再读一次':"I didn't hear anything. Please say it again.",

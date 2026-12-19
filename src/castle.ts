@@ -198,7 +198,7 @@ export function createCastle(scene:T.Scene){
     porch(openness)
     rotor(dt,g)
     buoys(afloat,tucked,distance)
-    smoke(g,walking,breath)
+    smoke(g,walking,g.jumping>.48&&g.jumping<.78?1:breath)
     wake(g,moving&&g.travel==='swim')
     return {afloat,tucked,fold,grip}
   }

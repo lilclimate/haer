@@ -213,3 +213,31 @@ html:lang(en) #boost{right:calc(50% + 14.2rem)}
 #spread h2{text-align:center;letter-spacing:normal}
 #region.long{font-size:.84rem;letter-spacing:normal;gap:.22rem;text-align:center}
 #region.long svg{width:1.4rem}
+
+#say,#start-fence{position:absolute;right:0;bottom:4rem;min-width:100%;white-space:nowrap;padding:.55rem .8rem;font-weight:bold;touch-action:none;user-select:none}
+#start-fence{right:110%;bottom:0;height:3.6rem;background:#ffdb70}
+#school-note{position:absolute;top:18%;left:50%;transform:translateX(-50%);padding:.5rem 1rem;font-size:1.45rem;font-weight:bold;pointer-events:none}
+.lesson-art{width:5rem;vertical-align:middle;border-radius:22%}
+#contents .lesson-art{width:2.4rem}
+#repeat .lesson-art{width:7rem}
+#choices,#pages .lesson-tabs{display:flex;gap:.5rem;justify-content:center}
+#choices button,#done,.lesson-tabs button,.lesson-grid button{border-radius:1rem;background:#fff1cb;border:2px solid #a6693c;padding:.35rem .6rem;font-weight:bold}
+#choices .lesson-art{width:5rem}
+#done{margin-top:.6rem}
+#pages .lesson-tabs{position:absolute;left:50%;transform:translate(-50%,-115%);white-space:nowrap}
+.lesson-tabs [aria-pressed=true]{background:#276953;color:white}
+#pages .lesson-grid{box-sizing:border-box;display:flex;justify-content:center;flex-wrap:wrap;width:100%;max-height:68vh;overflow:auto;gap:.6rem;padding:1rem;box-shadow:none;border:0;background:none}
+.lesson-grid img{display:block;margin:auto}
+.lesson-grid button:disabled{filter:grayscale(1);opacity:.5}
+.lesson-title{width:100%}
+#repeat.fence canvas{width:100%;display:block;border-radius:1rem}
+#repeat.fence h1{font-size:1.6rem}
+#class-language{position:absolute;right:1.2rem;top:.35rem;font-size:.95rem;font-weight:bold}
+#repeat{max-height:95vh;overflow:auto}
+#say{display:grid;grid-template-columns:auto auto;justify-content:center;align-content:center;gap:.1rem .2rem;right:50%;translate:50%;width:4.6rem;height:4.6rem;min-width:0;border-radius:50%;font-size:.9rem}
+#say svg{width:1.65rem;grid-column:1/-1;margin:auto}
+#say.listening{scale:1.15;background:#ffda7e}
+#say meter{width:3.5rem;grid-column:1/-1;height:.65rem}
+#say:not(.listening) meter,#say.listening kbd{display:none}
+#say.listening span{grid-column:1/-1}
+#command-result{position:absolute;right:100%;bottom:5rem;padding:.5rem .75rem;white-space:nowrap;pointer-events:none}

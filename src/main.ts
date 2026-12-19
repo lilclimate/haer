@@ -31,6 +31,7 @@ function launch(){
   }
   function render(){view.draw();sync()}
   function step(dt:number){
+    g.refreshDay()
     if(document.querySelector('#repeat[open]'))return
     const n=Math.max(1,Math.ceil(dt*60))
     for(let j=0;j<n;j++)g.tick(dt/n)

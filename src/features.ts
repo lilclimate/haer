@@ -60,7 +60,7 @@ export function scores(input:number[][],words:number[][][][]){
 
 // Ignore long pauses and use the most recent utterance. A child may repeat
 // the word before pressing Confirm. Don't splice separate attempts together.
-export function classify(audio:Float32Array,words:number[][][][],target:number){
+export function classify(audio:Float32Array,words:number[][][][],target:number,identified?:(index:number)=>void){
   const levels:number[]=[]
   for(let i=0;i+320<=audio.length;i+=320){
     let energy=0
@@ -100,6 +100,9 @@ export function classify(audio:Float32Array,words:number[][][][],target:number){
   const best=Math.min(...distances)
   const winner=distances.indexOf(best)
   const lead=Math.min(...distances.filter((_,i)=>i!==winner))-best
-  if(best<.35&&lead>.02&&winner===target)return 'correct'
+  if(best<.35&&lead>.02){
+    identified?.(winner)
+    if(winner===target)return 'correct'
+  }
   return best<.28&&lead>.05&&winner!==target?'other':'unclear'
 }

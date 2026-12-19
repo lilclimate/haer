@@ -29,7 +29,7 @@ export function fruitView(scene:T.Scene){
     let used=0
     const target=game.picking?.target??game.nearby
     animals(game,target)
-    const markers=target&&!isFruit(target.kind)?[...game.harvest.fruit,target]:game.harvest.fruit
+    const markers=target&&target.kind>=0&&!isFruit(target.kind)?[...game.harvest.fruit,target]:game.harvest.fruit
     for(const p of markers){
       if(Math.hypot(p.x-game.x,p.z-game.z)>65)continue
       const active=target===p

@@ -1,3 +1,4 @@
+import {restoreSchool,take,today,type School,type Token} from './classroom'
 import {grippable,columnAt,columnStep,wall,high} from './climbing'
 import {collect,duration,names as fruitNames,nearest,restoreHarvest,type Collectible,type Harvest} from './fruit'
 import type {Copy} from './language'
@@ -23,6 +24,29 @@ export const travelKeys:Record<string,Travel>={
 const speeds={walk:1.75,climb:1.55,swim:3.8,fly:7.5}
 
 export class Journey {
+  school!:School
+  practice?:(p:Token)=>void
+  jumping=0
+  command(word:string){
+    if(this.busy||this.paused||this.waiting)return
+    switch(word){
+      case 'fast':if(!this.boosting)this.toggleBoost();break
+      case 'stop':this.ignoreHeld();this.halt();break
+      case 'up':if(this.travel!=='fly')this.switchTravel('fly');break
+      case 'down':if(this.travel==='fly')this.switchTravel('fly');break
+      case 'open':if(this.mode!=='viewing')this.toggle();break
+      case 'close':if(this.mode==='viewing')this.toggle();break
+      case 'jump':
+        if(this.travel!=='walk'||this.mode==='viewing')return this.notify('站在地上才能跳哦')
+        this.ignoreHeld();this.halt(true);this.jumping=1;this.cue('steam',-1)
+    }
+  }
+  refreshDay(){
+    if(today()>this.school.day&&!this.busy&&!this.waiting){
+      this.school=restoreSchool(this.school,this.pos)
+      this.save()
+    }
+  }
   entry:'play'|'resume'|'error'|'temporary'='play'
   mode:Mode='idle'
   travel:Travel='walk'
@@ -46,6 +70,10 @@ export class Journey {
   get paused(){return this.album||this.bag}
   get nearby(){
     if(!this.canMove||this.travel==='climb')return
+    if(this.travel==='walk'){
+      const p=nearest(this.school.items,this.pos)??nearest(this.school.balloons,this.pos)
+      if(p)return p
+    }
     return nearest(this.travel==='walk'?this.harvest.fruit:this.harvest.wildlife,this.pos,this.travel)
   }
   pickFruit(){
@@ -97,14 +125,14 @@ export class Journey {
     this.boosting=!this.boosting
   }
   get waiting(){return this.entry==='resume'||this.entry==='error'}
-  get canMove(){return !this.waiting&&!this.paused&&!this.picking&&!this.change&&(this.mode==='idle'||this.mode==='walking')}
+  get canMove(){return !this.waiting&&!this.paused&&!this.jumping&&!this.picking&&!this.change&&(this.mode==='idle'||this.mode==='walking')}
   get active(){return this.mode==='viewing'?this.locked:-1}
   get hint(){return this.canMove?this.scenery():-1}
   private scenery(){
     if(this.travel==='walk'||this.travel==='climb'&&canStand(this.x,this.z))return near(this.x,this.z)
     return -1
   }
-  get busy(){return !!this.picking|| !!this.change||this.mode==='opening'||this.mode==='closing'}
+  get busy(){return !!this.jumping|| !!this.picking|| !!this.change||this.mode==='opening'||this.mode==='closing'}
   get destination(){return this.path.at(-1)}
   get landing(){return landingAt(this.x,this.z)}
   get rotorSpeed(){
@@ -131,11 +159,12 @@ export class Journey {
   constructor(){this.load()}
   private load(){
     const trip=readTrip()
+    this.school=restoreSchool(trip&&trip!=='error'?trip.school:undefined,trip&&trip!=='error'?trip:start)
     this.harvest=restoreHarvest(trip&&trip!=='error'?trip.harvest:undefined)
     if(trip==='error'){this.entry='error';return}
     this.entry=trip?'resume':'play'
     if(trip){
-      this.needsHarvestSave=JSON.stringify(trip.harvest)!==JSON.stringify(this.harvest)
+      this.needsHarvestSave=JSON.stringify(trip.school)!==JSON.stringify(this.school)||JSON.stringify(trip.harvest)!==JSON.stringify(this.harvest)
       this.x=trip.x;this.z=trip.z;this.yaw=trip.yaw
       this.safe=trip.safe;this.travel=trip.travel;this.help=trip.help
       this.cards=trip.cards
@@ -161,7 +190,7 @@ export class Journey {
     if((this.travel==='walk'||this.travel==='climb')&&canStand(this.x,this.z)){
       this.safe={...this.pos,yaw:this.yaw}
     }
-    return {energy:this.energy,harvest:this.harvest,version:2,...this.pos,y:this.baseY,yaw:this.yaw,travel:this.travel,open:this.mode==='viewing',
+    return {school:this.school,energy:this.energy,harvest:this.harvest,version:2,...this.pos,y:this.baseY,yaw:this.yaw,travel:this.travel,open:this.mode==='viewing',
       safe:this.safe,cards:[...this.cards],moved:!this.help}
   }
   save(){
@@ -313,7 +342,7 @@ export class Journey {
         const pillar=columnAt(p.x,p.z)
         const from=surface('walk',this.x,this.z),to=surface('walk',p.x,p.z)
         if(from!==to&&(to==='cloud'||from==='cloud'))this.notify('选起飞，飞到对面吧')
-        else if(isWater(p.x,p.z)||from!==to&&(from==='island'||to==='island'))this.notify('先在岸边的沙滩选游泳吧')
+        else if(isWater(p.x,p.z)||from!==to&&(from==='island'||to==='island'||from==='school'||to==='school'))this.notify('先在岸边的沙滩选游泳吧')
         else if(pillar&&!grippable(pillar))this.notify('这根柱子太细啦')
         else if(isMountain(p.x,p.z)||pillar)this.notify('靠近山壁或粗柱后选攀爬吧')
         else this.speak('这里暂时无法到达')
@@ -332,14 +361,17 @@ export class Journey {
     }
     this.time+=dt
     const before=this.distance,enabled=this.boosting
-    if(this.picking){
+    if(this.jumping)this.jumping=Math.max(0,this.jumping-dt)
+    else if(this.picking){
       this.picking.elapsed+=dt
       if(this.picking.elapsed+1e-9>=duration){
         const {target}=this.picking
-        this.harvest=collect(this.harvest,target)
+        if(target.kind<0)take(this.school,target as Token)
+        else this.harvest=collect(this.harvest,target)
         this.picking=undefined
         this.save()
-        this.notify(fruitNames[target.kind])
+        if(target.kind<0)this.practice?.(target as Token)
+        else this.notify(fruitNames[target.kind])
       }
     }else this.advance(dt)
     if(this.distance===before||!enabled)

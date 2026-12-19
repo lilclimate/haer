@@ -1,0 +1,130 @@
+{
+  "id": 1,
+  "date": "2026-12-19",
+  "title": "Jump Over & Toys",
+  "zh": "跳过去和玩具",
+  "words": [
+    {
+      "en": "cat",
+      "zh": "猫",
+      "role": "subject",
+      "model": "cat",
+      "image": "cat"
+    },
+    {
+      "en": "dog",
+      "zh": "狗",
+      "role": "subject",
+      "model": "dog",
+      "image": "dog"
+    },
+    {
+      "en": "horse",
+      "zh": "马",
+      "role": "subject",
+      "model": "horse",
+      "image": "horse"
+    },
+    {
+      "en": "fox",
+      "zh": "狐狸",
+      "role": "subject",
+      "model": "fox",
+      "image": "fox"
+    },
+    {
+      "en": "goat",
+      "zh": "山羊",
+      "role": "subject",
+      "model": "goat",
+      "image": "goat"
+    },
+    {
+      "en": "girl",
+      "zh": "女孩",
+      "role": "subject",
+      "model": "girl",
+      "image": "girl"
+    },
+    {
+      "en": "cow",
+      "zh": "奶牛",
+      "role": "subject",
+      "model": "cow",
+      "image": "cow"
+    },
+    {
+      "en": "block",
+      "zh": "积木",
+      "role": "noun",
+      "model": "block",
+      "image": "block"
+    },
+    {
+      "en": "bear",
+      "zh": "小熊",
+      "role": "noun",
+      "model": "bear",
+      "image": "bear"
+    },
+    {
+      "en": "wagon",
+      "zh": "小拉车",
+      "role": "noun",
+      "model": "wagon",
+      "image": "wagon"
+    },
+    {
+      "en": "robot",
+      "zh": "机器人",
+      "role": "noun",
+      "model": "robot",
+      "image": "robot"
+    },
+    {
+      "en": "kite",
+      "zh": "风筝",
+      "role": "noun",
+      "model": "kite",
+      "image": "kite"
+    },
+    {
+      "en": "plane",
+      "zh": "飞机",
+      "role": "noun",
+      "model": "plane",
+      "image": "plane"
+    },
+    {
+      "en": "drum",
+      "zh": "鼓",
+      "role": "noun",
+      "model": "drum",
+      "image": "drum"
+    },
+    {
+      "en": "paint",
+      "zh": "颜料",
+      "role": "noun",
+      "model": "paint",
+      "image": "paint"
+    },
+    {
+      "en": "fast",
+      "zh": "快",
+      "role": "adjective",
+      "image": "fast"
+    },
+    {
+      "en": "jump",
+      "zh": "跳",
+      "role": "action",
+      "image": "jump"
+    }
+  ],
+  "sentence": "The {subject} jumps over the fence.",
+  "commands": [
+    "fast",
+    "jump"
+  ]
+}

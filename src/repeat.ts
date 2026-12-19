@@ -1,3 +1,6 @@
+import {candidates,commands,latest,pass,subjects,sentence,label,words,type Word} from './classroom'
+import data from './lessons.json'
+import {imageTag,hurdleStage} from './schoolView'
 import {names,icons} from './fruit'
 import {language,t,type Copy} from './language'
 import {classify} from './features'
@@ -62,7 +65,8 @@ export function setupRepeat(host:HTMLElement,g:Journey,sound:Sound,settings:HTML
   const demo=box.querySelector<HTMLButtonElement>('#demo')!
   demo.onclick=()=>{
     stopPlayback()
-    sound.voice.say(names[kind])
+    if(practice)sound.voice.english(practice.en)
+    else sound.voice.say(names[kind])
   }
   const replay=box.querySelector<HTMLButtonElement>('#replay')!
   const meter=box.querySelector<HTMLElement>('#level')!
@@ -135,6 +139,9 @@ export function setupRepeat(host:HTMLElement,g:Journey,sound:Sound,settings:HTML
     samples.fill(0);used=0
   }
   function finish(){
+    if(held)endCommand(false)
+    stage?.stop();switchLang.hidden=true
+    practice=undefined;mode='hunt';done.hidden=true;choices.replaceChildren();box.classList.remove('fence')
     attempt++
     clearTimeout(timer)
     stop()
@@ -161,6 +168,7 @@ export function setupRepeat(host:HTMLElement,g:Journey,sound:Sound,settings:HTML
     }
   }
   function show(state:string,text:Copy){
+    statusKey=text
     box.dataset.state=state
     status.textContent=t(text)
     meter.hidden=state!=='listen'&&state!=='prompt'&&state!=='ready'
@@ -179,6 +187,8 @@ export function setupRepeat(host:HTMLElement,g:Journey,sound:Sound,settings:HTML
     if(!answer.hidden)answer.focus()
   }
   function failed(){
+    if(held)return endCommand()
+    if(practice&&mode==='fence')return choose()
     stop()
     clearRecording()
     show('fault','暂时无法识别')
@@ -205,7 +215,7 @@ export function setupRepeat(host:HTMLElement,g:Journey,sound:Sound,settings:HTML
           level(Math.max(volume*.65,Math.min(1,Math.sqrt(rms*6))))
           if(!heard&&rms>.003){
             heard=true
-            status.textContent=t('听到声音啦，读完请确认')
+            statusKey='听到声音啦，读完请确认';status.textContent=t(statusKey)
           }
           energy=count=0
         }
@@ -218,22 +228,24 @@ export function setupRepeat(host:HTMLElement,g:Journey,sound:Sound,settings:HTML
       }
       stream.getAudioTracks().forEach(track=>track.enabled=true)
       ctx.createMediaStreamSource(stream).connect(node).connect(ctx.destination)
+      if(held)return
       show('listen','正在听，请读出名称')
-    }catch(error){console.error(String(error));if(token===attempt)failed()}
+    }catch(error){if(token===attempt){console.error(String(error));failed()}}
   }
   async function begin(retry=false){
     const token=++attempt
     sound.voice.cancel()
     stop()
     clearRecording()
-    g.resetKeys()
+    if(!held)g.resetKeys()
     sound.quiet(true)
-    show('ready','准备中')
+    if(!held)show('ready','准备中')
+    if(practice&&mode==='fence'&&missing)return choose()
     try{
       if(denied||missing){
         const permission=await navigator.permissions?.query({name:'microphone' as PermissionName}).catch(()=>undefined)
         if(token!==attempt)return
-        if(denied&&permission?.state!=='granted')return finish()
+        if(denied&&permission?.state!=='granted')return unavailable()
         denied=false
       }
       if(!stream?.active){
@@ -248,6 +260,10 @@ export function setupRepeat(host:HTMLElement,g:Journey,sound:Sound,settings:HTML
         }
         void watchPermission(input)
       }
+      if(held||practice&&!retry)return void listen()
+      if(practice){
+        show('prompt',prompt);sound.voice.english(practice.en);return
+      }
       const line=retry&&demonstrate?names[kind]:prompt
       demonstrate=false
       show('prompt',line)
@@ -255,22 +271,28 @@ export function setupRepeat(host:HTMLElement,g:Journey,sound:Sound,settings:HTML
     }catch(error){
       if(token!==attempt)return
       const name=(error as DOMException).name
-      if(name==='NotAllowedError'||name==='SecurityError'){denied=true;finish()}
+      if(name==='NotAllowedError'||name==='SecurityError'){denied=true;unavailable()}
       else if(name==='NotFoundError'){
-        finish()
-        if(!missing)g.notify('没有找到麦克风')
-        missing=true
+        if(!missing&&!held&&!practice)g.notify('没有找到麦克风')
+        missing=true;unavailable()
       }else failed()
     }
   }
-  function start(kindIndex:number){
+  function startFruit(kindIndex:number){
     if(!enabled.checked||sound.muted||document.hidden||box.open||g.picking)return
+    if(held)return
     kind=kindIndex
     box.querySelector('h1')!.textContent=t(names[kind])
     box.querySelector<HTMLElement>('.fruit')!.textContent=icons[kind]
     void begin()
   }
   sound.voice.ended=(key,played)=>{
+    if(practice){
+      if(box.dataset.state==='win'&&mode==='fence'&&key===sentence(practice))round()
+      else if(key===practice.en&&box.dataset.state==='model')void begin()
+      else if(key===practice.en&&box.dataset.state==='prompt')void listen()
+      return
+    }
     if(box.open&&box.dataset.state==='prompt'&&(key===prompt||key===names[kind])){
       if(!played)return failed()
       void listen()
@@ -279,8 +301,8 @@ export function setupRepeat(host:HTMLElement,g:Journey,sound:Sound,settings:HTML
     if(box.open)return
     const index=names.findIndex(name=>name===key)
     if(index<0||!played||!enabled.checked)return
-    if(settings.open)settings.addEventListener('close',()=>start(index),{once:true})
-    else start(index)
+    if(settings.open)settings.addEventListener('close',()=>startFruit(index),{once:true})
+    else startFruit(index)
   }
   answer.onclick=()=>{
     if(box.dataset.state==='retry')return void begin(true)
@@ -293,9 +315,14 @@ export function setupRepeat(host:HTMLElement,g:Journey,sound:Sound,settings:HTML
       const index=kind<4?kind:kind+(words.length-names.length)
       // 飞鱼 and 鲱鱼 are both pronounced fēi yú. Do not count the homophone against the target.
       const equivalent=language==="zh" ? names[kind]==="飞鱼" ? names.indexOf("鲱鱼") : names[kind]==="鲱鱼" ? names.indexOf("飞鱼") : -1 : -1
-      const result=classify(audio,equivalent<0?words:words.map((w,i)=>i===equivalent+4?[]:w),index)
+      const pool=practice?(mode==='fence'?subjects:candidates(practice)):[]
+      const result=practice?classify(audio,pool.map(w=>bank[w.en]),pool.indexOf(practice)):classify(audio,equivalent<0?words:words.map((w,i)=>i===equivalent+4?[]:w),index)
       if(result==='correct'){
-        if(reward.checked)g.rewardRepeat(rate.valueAsNumber)
+        if(practice){
+          if(pass(g.school,practice.en,mode,reward.checked))g.rewardRepeat(rate.valueAsNumber)
+          g.save()
+          if(mode==='fence')return jump()
+        }else if(reward.checked)g.rewardRepeat(rate.valueAsNumber)
         show('win','读对啦！')
         sound.voice.say('读对啦！')
         timer=window.setTimeout(finish,2000)
@@ -314,8 +341,180 @@ export function setupRepeat(host:HTMLElement,g:Journey,sound:Sound,settings:HTML
       }
     }catch{failed()}finally{if(recording!==audio)audio.fill(0)}
   }
-  skip.onclick=finish
+  skip.onclick=()=>{if(practice&&mode==='fence')round();else finish()}
   box.oncancel=e=>{e.preventDefault();finish()}
   window.addEventListener('pagehide',release)
-  document.addEventListener('visibilitychange',()=>{if(document.hidden&&box.open)finish()})
+  document.addEventListener('visibilitychange',()=>{if(document.hidden&&(box.open||held))finish()})
+  let stage:ReturnType<typeof hurdleStage>|undefined,statusKey:Copy='准备中'
+  const switchLang=document.createElement('button')
+  switchLang.id='class-language';switchLang.hidden=true
+  box.append(switchLang)
+  switchLang.onclick=()=>{
+    if(!practice)return
+    host.querySelector<HTMLButtonElement>(language==='zh'?'#lang-en':'#lang-zh')!.click()
+    const state=box.dataset.state
+    if(state!=='win'||mode!=='fence')heading.textContent=label(practice)
+    status.textContent=state==='model'?'':state==='choose'?text('听一听，选一选','Listen and choose'):t(statusKey)
+    demo.textContent=t('听听正确读音')
+    replay.textContent=t(playback?'停止回放':'听听我的录音')
+    skip.textContent=t('跳过')
+    answer.textContent=t(state==='retry'?'重试':'确认')
+    switchLang.textContent=text('English','中文')
+  }
+  const say=document.createElement('button'),start=document.createElement('button')
+  say.id='say';start.id='start-fence'
+  say.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="1" width="8" height="14" rx="4" fill="currentColor"/><path d="M4 10a8 8 0 0 0 16 0M12 18v4M8 22h8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span></span><kbd>V</kbd><meter min="0" max="1"></meter>'
+  const caption=say.querySelector('span')!,volumeMeter=say.querySelector('meter')!
+  const result=document.createElement('output')
+  result.id='command-result';result.className='paper';result.hidden=true
+  let resultUntil=0
+  function feedback(message:string){
+    result.textContent=message;result.hidden=false;resultUntil=performance.now()+2000
+  }
+  say.className=start.className='paper'
+  host.querySelector('#harvest')!.append(say,start,result)
+  const notice=document.createElement('div')
+  notice.id='school-note';notice.className='paper';notice.hidden=true;host.append(notice)
+  const choices=document.createElement('div'),done=document.createElement('button')
+  choices.id='choices';done.id='done';done.hidden=true
+  box.append(choices,done)
+  done.onclick=finish
+  const icon=box.querySelector<HTMLElement>('.fruit')!
+  const heading=box.querySelector('h1')!
+  const bank:Record<string,number[][][]>=data.templates
+  const text=(zh:string,en:string)=>language==='zh'?zh:en
+  let practice:Word|undefined,mode:'hunt'|'review'|'fence'='hunt'
+  let held=false,pressed=0,sign=false,lastPins='',noteUntil=0,preview:Word|undefined
+  function note(message:string){
+    notice.textContent=message;notice.hidden=false;noteUntil=performance.now()+2300
+  }
+  function renderWord(w:Word){
+    practice=w
+    heading.textContent=label(w)
+    switchLang.hidden=false;switchLang.textContent=text('English','中文')
+    if(mode==='fence'){
+      stage??=hurdleStage()
+      icon.replaceChildren(stage.play(w))
+    }else icon.innerHTML=imageTag(w)
+    choices.replaceChildren()
+    done.hidden=mode!=='fence'
+    box.classList.toggle('fence',!done.hidden)
+  }
+  function round(){
+    attempt++;stop();clearRecording();clearTimeout(timer)
+    const pool=subjects.filter(w=>w!==practice)
+    renderWord(pool[Math.floor(Math.random()*pool.length)]??subjects[0])
+    show('model','准备中')
+    status.textContent=''
+    if(sound.muted)choose()
+    else sound.voice.english(practice!.en)
+  }
+  function choose(){
+    stop()
+    show('choose','准备中')
+    status.textContent=text('听一听，选一选','Listen and choose')
+    const pool=subjects.filter(w=>w!==practice).sort(()=>Math.random()-.5).slice(0,2)
+    for(const w of [...pool,practice!].sort(()=>Math.random()-.5)){
+      const b=document.createElement('button')
+      b.innerHTML=imageTag(w);b.setAttribute('aria-label',w.en)
+      b.onclick=()=>{
+        if(w===practice)jump()
+        else{
+          b.animate([{transform:'rotate(-9deg)'},{transform:'rotate(9deg)'},{transform:'none'}],260)
+          sound.voice.english(practice!.en)
+        }
+      }
+      choices.append(b)
+    }
+  }
+  function jump(){
+    choices.replaceChildren()
+    show('win','读对啦！')
+    stage?.play(practice!,true)
+    const line=sentence(practice!)
+    heading.textContent=line
+    if(sound.muted)timer=window.setTimeout(round,2200)
+    else sound.voice.english(line)
+  }
+  start.onclick=()=>{
+    if(!atFence()||held)return
+    g.resetKeys();sound.quiet(true);mode='fence';round()
+  }
+  function atFence(){
+    return subjects.length>0&&g.canMove&&g.mode==='idle'&&!g.path.length&&g.travel==='walk'&&Math.hypot(g.x-90,g.z+8)<4
+  }
+  g.practice=p=>{
+    if(held)endCommand(false)
+    const w=words.get(p.en)!
+    if(!enabled.checked||sound.muted){
+      preview=w;note('');sound.voice.english(w.en);return
+    }
+    mode=p.review?'review':'hunt'
+    g.resetKeys();sound.quiet(true)
+    renderWord(w);show('model','准备中');status.textContent=''
+    sound.voice.english(w.en)
+  }
+  function blocked(){return g.paused||g.waiting||g.busy||settings.open||box.open||document.hidden}
+  function command(){
+    if(held||blocked())return
+    if(missing)return feedback(t('没有找到麦克风'))
+    sound.unlock();held=true;pressed=performance.now()
+    void begin()
+  }
+  function endCommand(judge=true){
+    if(!held)return
+    const audio=samples.slice(0,used)
+    held=false;attempt++;stop();sound.quiet(false)
+    try{
+      if(!judge||blocked()||performance.now()-pressed<300)return
+      let word=''
+      classify(audio,data.library.map(c=>bank[c]),-1,i=>{if(commands.includes(data.library[i]))word=data.library[i]})
+      if(word){
+        g.command(word)
+        const actions:Record<string,string>={fast:'助推开启',stop:'停下',jump:'跳一下',up:'起飞',down:'降落',open:'展开阳台',close:'收拢阳台'}
+        feedback(word[0].toUpperCase()+word.slice(1)+'!'+(g.messageUntil>g.time?'':text(' '+actions[word],'')))
+      }else{
+        feedback(t('没听清，再说一次吧'))
+        sound.voice.say('没听清，再说一次吧')
+      }
+    }finally{audio.fill(0)}
+  }
+  say.onpointerdown=e=>{
+    if(e.button!==0)return
+    say.setPointerCapture(e.pointerId);command()
+  }
+  say.onpointerup=()=>endCommand()
+  say.onlostpointercapture=()=>endCommand(false)
+  window.addEventListener('keydown',e=>{if(e.code==='KeyV'&&!e.repeat&&!e.metaKey&&!e.ctrlKey&&!e.altKey)command()})
+  window.addEventListener('keyup',e=>{if(e.code==='KeyV')endCommand()})
+  window.addEventListener('blur',()=>endCommand(false))
+  navigator.mediaDevices?.addEventListener?.('devicechange',()=>{missing=false})
+  function unavailable(){
+    if(held){endCommand(false);feedback(text(denied?'麦克风未获授权':'没有找到麦克风',denied?'Microphone permission denied':'No microphone'));return}
+    if(practice&&mode==='fence')return choose()
+    finish()
+  }
+  return ()=>{
+    if(held&&blocked())endCommand(false)
+    const title=held?text('正在听','Listening'):text('口令','Say')
+    if(caption.textContent!==title)caption.textContent=title
+    if(held)volumeMeter.value=volume
+    if(performance.now()>resultUntil||held)result.hidden=true
+    say.classList.toggle('listening',held)
+    say.disabled=blocked()
+    say.style.opacity=denied||missing?'.55':''
+    start.hidden=!atFence()
+    if(!start.hidden&&start.textContent!==text('开始','Start'))start.textContent=text('开始','Start')
+    if(done.textContent!==text('结束','Done'))done.textContent=text('结束','Done')
+    const near=!g.paused&&!g.busy&&g.travel==='walk'&&!g.waiting&&Math.hypot(g.x-70,g.z+9)<5
+    if(near&&!sign&&!box.open&&!held){
+      sign=true;note(latest.title+text(' · '+latest.zh,'')+' · '+latest.date)
+      sound.voice.english(latest.title)
+    }
+    if(Math.hypot(g.x-70,g.z+9)>=5)sign=false
+    if(performance.now()>noteUntil){notice.hidden=true;preview=undefined}
+    else if(preview&&!notice.textContent?.includes(label(preview)))notice.innerHTML=imageTag(preview)+label(preview)
+    const pins=g.school.balloons.map(p=>`<g transform="translate(${p.x} ${p.z})"><path d="M0 0V-44" stroke="#763523" stroke-width="9"/><ellipse cy="-57" rx="29" ry="36" fill="#ff5855" stroke="white" stroke-width="7"/></g>`).join('')
+    if(lastPins!==pins){host.querySelector('#reviews')!.innerHTML=pins;lastPins=pins}
+  }
 }

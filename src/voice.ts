@@ -1,7 +1,9 @@
 import {language,type Copy} from './language'
 import clips from './voices.json'
 
-type Line=keyof typeof clips
+import lessons from './lessons.json'
+const spoken:Record<string,string>=lessons.clips
+type Line=string
 
 // Only the line identity survives a language change. Each source is single-use.
 export class Voice {
@@ -38,7 +40,11 @@ export class Voice {
   switchLanguage(){
     if(this.lang===language)return
     this.lang=language
-    if(this.current)this.start(this.current)
+    if(this.current&&!spoken[this.current])this.start(this.current)
+  }
+  english=(line:string)=>{
+    if(this.muted||!spoken[line])return
+    this.pending=[];this.start(line)
   }
   say=(key:Copy,queue=false)=>{
     if(this.muted||!Object.hasOwn(clips,key))return
@@ -64,7 +70,7 @@ export class Voice {
       this.ended?.(line,played)
       if(this.current&&!this.source)this.start(this.current)
     }
-    const bytes=Uint8Array.from(atob(clips[line][language]),c=>c.charCodeAt(0))
+    const bytes=Uint8Array.from(atob(spoken[line]??clips[line as keyof typeof clips][language]),c=>c.charCodeAt(0))
     ctx.decodeAudioData(bytes.buffer).then(buffer=>{
       // Muting or switching while decoding invalidates the previous source.
       if(this.source!==node)return

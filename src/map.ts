@@ -82,6 +82,8 @@ export function mapArt(){
       <circle r="32" stroke-width="4"/><path d="M0-37L10-10L33 0L10 9L0 28L-10 9L-33 0L-10-10Z" stroke-width="3"/>
       <path d="M-12 3L0-37L12 3L0-3Z" fill="#d44b24"/>
     </g>
+    <g id="reviews"></g>
+    <path d="M81 -38Q56 -57 24 -48V26Q56 18 81 36Q106 18 138 26V-48Q106 -57 81 -38V36" fill="#fff6c2" stroke="#873c21" stroke-width="10"/>
     <g id="discoveries"></g>
     <g id="player-arrow" stroke-linejoin="round">
       <path d="M0-39L29 28L0 15L-29 28Z" stroke="#693923" stroke-width="17"/>

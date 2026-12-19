@@ -27,7 +27,8 @@ export const beaches = [
   {land:{x:-320,z:-668},water:{x:-320,z:-673}},
   {land:{x:-380,z:-701},water:{x:-380,z:-706}},
   {land:{x:-120,z:597},water:{x:-120,z:592}},
-  {land:{x:94,z:495},water:{x:94,z:490}}
+  {land:{x:94,z:495},water:{x:94,z:490}},
+  {land:{x:69,z:-6},water:{x:64,z:-6}}
 ]
 export const MAIN_ROAD: Point[] = [[-94,20],[-78,27],[-61,22],[-42,24],[-22,34],[0,32],[12,36],[29,45],[51,46],[73,46],[95,40],[112,35],[117,28],[116,20],[105,20]]
 export const NORTH_ROAD: Point[] = [[116,20],[119,7],[118,-8],[112,-17],[105,-22],[105,-38],[96,-49],[82,-51],[63,-60],[47,-66],[22,-60],[2,-65],[-17,-61],[-39,-62],[-57,-56],[-70,-39],[-87,-27],[-92,-8],[-94,20]]
@@ -137,7 +138,7 @@ function shore(x:number,z:number,legacy=false) {
   const bay = (sqrt(sq((x-33.7)/22.8)+sq((z-20.5)/18.7))-1)*21
   const side=abs(z+30-1.7*sin(.11*(x-105)))
   const outlet=legacy?(x>55?side-4.9:20):sqrt(sq(side)+sq(max(0,60-x,x-135)))-4.9
-  return min(main,bay,outlet)
+  return max(min(main,bay,outlet),legacy?-100:13-Math.hypot(x-81,z+6))
 }
 const canyonWall=columns.find(p=>p.kind==='cliff')!
 function landscape(x:number,z:number) {
@@ -308,6 +309,7 @@ export function surface(travel:Travel,x:number,z:number) {
   if(onSummit(x,z))return 'ridge'
   if(iceDeck(x,z))return 'glacier'
   if(atCloud(x,z)<=81)return 'cloud'
+  if(Math.hypot(x-81,z+6)<=13)return 'school'
   if(atIsland(x,z)<=289)return 'island'
   if(z< -670&&x<200)return 'ice'
   if(Math.hypot(x,z-550)<=18)return "atoll"
@@ -467,6 +469,7 @@ function radius(p:Feature) {
   return p.kind===5||p.kind===7?p.r:.44*p.h
 }
 export function landingAt(x:number,z:number):'walk'|'swim'|null {
+  if(Math.hypot(x-81,z+6)<16)return null
   const col=columnAt(x,z)
   if(col&&(!topRadius(col)||col.r<6||distanceTo(col,x,z)>col.r-4))return null
   if(margin(x,z)<2.7 || !clearOfDecks(x,z,3.4))return null

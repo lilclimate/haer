@@ -86,7 +86,7 @@ export function nearest(items:Collectible[],pos:Point,mode:Travel='walk'){
   if(mode==='swim'&&!isSea(pos.x,pos.z))return
   let best:Collectible|undefined,limit=range
   for(const p of items){
-    if(habitat(p.kind)!==mode)continue
+    if(p.kind>=0&&habitat(p.kind)!==mode)continue
     const horizontal=distance(p,pos)
     if(horizontal>limit)continue
     const y=mode==='fly'?flightHeight(pos.x,pos.z):0
