@@ -101,6 +101,7 @@ export function createUI(host:HTMLElement,g:Journey,sound:Sound,render:()=>void)
     <label id="boost-setting"><span></span><output></output>
       <input type="range" id="multiplier" min="1" max="5" step="0.5" value="2">
     </label>
+    <button class="paper" id="refill" hidden><span></span><b aria-hidden="true"></b></button>
     <label id="repeat-setting"><span></span><input id="repeat-enabled" type="checkbox" checked></label>
     <label id="reward-setting"><span></span><input id="reward-enabled" type="checkbox" checked></label>
     <label id="reward-rate"><span></span><output>20%</output>
@@ -125,6 +126,8 @@ export function createUI(host:HTMLElement,g:Journey,sound:Sound,render:()=>void)
     update()
   }
   boost.onclick=()=>{g.toggleBoost();update()}
+  const refill=btn('refill')
+  refill.onclick=()=>{g.refillBoost();update()}
   let lastBoost=''
   function updateBoost(){
     const unavailable=g.multiplier===1||!g.energy
@@ -134,6 +137,7 @@ export function createUI(host:HTMLElement,g:Journey,sound:Sound,render:()=>void)
     const key=[language,status,percent,g.multiplier].join('/')
     if(lastBoost===key)return
     lastBoost=key
+    refill.querySelector('b')!.textContent=percent+'%'
     el('boost-setting').querySelector('span')!.textContent=t('助推倍速')
     el('boost-setting').querySelector('output')!.textContent=g.multiplier+'×'
     slider.setAttribute('aria-label',t('助推倍速'))
@@ -183,6 +187,8 @@ export function createUI(host:HTMLElement,g:Journey,sound:Sound,render:()=>void)
   }
   const returnStart=btn('return-start')
   gear.onclick=()=>{
+    if(g.run)return
+    refill.hidden=!g.onMainMap
     returnStart.hidden=!g.canReturn
     settings.showModal()
   }
@@ -246,6 +252,7 @@ export function createUI(host:HTMLElement,g:Journey,sound:Sound,render:()=>void)
     muted=undefined
     detail=lastHint=card=-2
     const label=(node:Element,key:Copy)=>node.setAttribute('aria-label',t(key))
+    refill.querySelector('span')!.textContent=t('一键补满助推能量')
     returnStart.textContent=t('回到中心点')
     label(gear,'设置')
     bag.textContent='🧺 '+t('包裹')

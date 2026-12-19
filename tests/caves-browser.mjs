@@ -88,7 +88,7 @@ try{
   console.log('P01 P02 map and click approach OK')
   for(let i=0;i<5;i++){
     const {x,z}=caves[i]
-    await load({x,z})
+    await load({x,z,energy:60})
     assert((await p.innerText('#cave-door')).includes(caves[i].name))
     await shot('door-'+i)
     await press('e');await step(4250)
@@ -96,6 +96,10 @@ try{
     const r=(await state()).run
     assert.equal(r.cave.name,caves[i].name)
     assert.equal(r.hearts,3);assert.equal(r.lane,0)
+    assert(!await p.isVisible('#gear')&&!await p.isVisible('#refill'))
+    await click('refill');await click('boost')
+    assert.equal((await state()).boost.enabled,false)
+    assert.equal((await state()).boost.percent,50)
     await shot('run-'+i)
     await p.mouse.click(410,480)
     for(const key of ['v','Escape','Space','w','1','ArrowLeft','ArrowRight'])await press(key)
@@ -118,6 +122,12 @@ try{
     assert(await p.isVisible('#minimap'))
     assert.equal(out.player.x,r.cave.exits[0].x)
     assert.equal(out.player.z,r.cave.exits[0].z)
+    assert.equal(out.boost.percent,50)
+    await click('gear')
+    assert(await p.isVisible('#refill'))
+    await click('refill');await click('close-settings')
+    assert.equal((await state()).boost.percent,100)
+    console.log('K13',caves[i].name,'OK')
     await shot('return-'+i)
     console.log('P03 P06 P07 P08',caves[i].name,'OK')
   }

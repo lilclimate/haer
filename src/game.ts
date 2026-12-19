@@ -144,12 +144,19 @@ export class Journey {
     if(value===1)this.boosting=false
     else if(this.message==='请将助推倍速调至 1 倍以上')this.messageUntil=0
   }
+  refillBoost(){
+    if(!this.onMainMap)return
+    if(this.message==='能量已耗尽，恢复后可再次开启')this.messageUntil=0
+    if(this.energy===120)return
+    this.energy=120
+    this.save()
+  }
   rewardRepeat(percent:number){
     this.energy=Math.min(120,this.energy+120*percent/100)
     this.save()
   }
   toggleBoost(){
-    if(this.waiting||this.paused||this.busy)return
+    if(!this.onMainMap||this.busy)return
     if(this.multiplier===1)return this.notify('请将助推倍速调至 1 倍以上')
     if(!this.energy)return this.notify('能量已耗尽，恢复后可再次开启')
     if(this.message==='能量已耗尽，恢复后可再次开启')this.messageUntil=0
@@ -251,7 +258,8 @@ export class Journey {
     }
     if(this.mode==='walking'||saveAtRest){this.mode='idle';this.save()}
   }
-  get canReturn(){return !this.run&& !this.waiting&&!this.paused}
+  get canReturn(){return this.onMainMap}
+  get onMainMap(){return !this.run&& !this.waiting&&!this.paused}
   returnToStart(){
     if(!this.canReturn)return
     this.ignoreHeld()

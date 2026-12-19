@@ -42,7 +42,7 @@ export const english={
   '采集后跟读':'Repeat after collecting','确认':'Confirm','跳过':'Skip',
   '正在听，请读出名称':'Listening… Say the name.',
   '准备中':'Getting ready…',
-  '助推':'Boost','助推倍速':'Boost multiplier','能量':'Energy',
+  '一键补满助推能量':'Refill boost energy','助推':'Boost','助推倍速':'Boost multiplier','能量':'Energy',
   '待移动':'Ready','助推中':'Active','已关闭':'Off','不可用':'Unavailable',
   '采摘':'Pick','捕获':'Catch','水果':'Fruit','海鱼':'Sea fish','小鸟':'Birds','包裹':'Bag',
   '包裹还是空的，去摘水果、捕鱼或捕鸟吧':'Your bag is empty. Pick fruit or catch fish and birds!',
