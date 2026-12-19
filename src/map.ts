@@ -6,13 +6,13 @@ import {beaches,bounds,coastZ,paths,summit,snowBase} from './world'
 
 // One world-space transform for the painted atlas, the pins and the player.
 // The margin also clears the rounded corners when flying along the boundary.
-const pad=65
+const pad=110
 const {minX,maxX,minZ,maxZ}=bounds
 const left=minX-pad,right=maxX+pad,top=minZ-pad,bottom=maxZ+pad
 const repeat=(n:number,draw:(i:number)=>string)=>Array.from({length:n},(_,i)=>draw(i)).join('')
 export function mapArt(){
   const roads=paths.map(p=>'M'+p.join(' ')).join('')
-  const shore=repeat(91,i=>`${i?'L':'M'}${i*5} ${coastZ(i*5)}`)+`V${bottom}H0Z`
+  const shore=repeat(335,i=>`${i?'L':'M'}${i*5-365} ${coastZ(i*5-365)}`)+`V${bottom}H-365Z`
   const peak=(x:number,z:number,size:number,snow:boolean)=>`
     <g transform="translate(${x} ${z}) scale(${size})" stroke-linejoin="round">
       <path d="M-42 12L-25-21L-17-12L-2-42L15-18L22-24L43 12Z" fill="${snow?'#7cb5c8':'#b3784a'}" stroke="${snow?'#417e9f':'#874520'}" stroke-width="3"/>
@@ -31,11 +31,18 @@ export function mapArt(){
       <g id="lake"><ellipse cx="62" cy="5" rx="51.9" ry="35.5"/><ellipse cx="33.7" cy="20.5" rx="22.8" ry="18.7"/>
         <path d="M55-34Q62-32 76-35T105-35T138-36V-26Q119-21 105-25T76-25T55-24Z"/></g>
     </defs>
-    <path d="M-500-350H500V330H-500Z" fill="url(#grass)"/>
-    <path d="M-500-209Q-360-220-180-135L-131-84L-155-16L-140 54L-176 126L-152 211L-199 360H-500Z" fill="#e59860"/>
-    <path d="M-460-104Q-342-192-215-108L-178-31L-238-72L-305-44L-351-70L-393-31L-460-58ZM-468 80L-354 55L-332 113L-243 73L-180 120L-225 187L-281 151L-337 194L-480 121Z" fill="#bd6247" stroke="#ffbf77" stroke-width="12"/>
-    <path d="M-480-350H470V-185Q280-120 160-141T-62-119T-260-162L-480-229Z" fill="#d3eef3"/>
-    <path d="M-220-223Q-139-279-64-244T139-232T273-169" stroke="#f9fffb" stroke-width="39" fill="none"/>
+    <rect x="-1300" y="-930" width="2700" height="1900" fill="#ecc582"/>
+    <path d="M-1300-110H-128V198H-1300Z" fill="#c96943"/>
+    <path d="M-1300-930H290V-110H-1300Z" fill="#e5f4fc"/>
+    <path d="M-1300-930H285V-480H-1300Z" fill="#89cfe9"/>
+    <path d="M-1300-930H200V-670H-1300Z" fill="#448abb"/>
+    <path d="M-1300 190H-350V930H-1300Z" fill="#ffb437"/>
+    <path d="M-350 190H170V930H-350Z" fill="#239d64"/>
+    <path d="M260-930H1300V-55H260Z" fill="#74475a"/>
+    <path d="M-130-110H150V97H-130Z" fill="url(#grass)"/>
+    ${peak(780,-490,2.4,false)}
+    ${peak(-320,-750,1.3,true)}
+    <g fill="none" stroke="#ffecad" stroke-width="12">${repeat(6,i=>`<path d="M-1160 ${300+i*87}q110-90 220 0t220 0"/>`)}</g>
     ${peak(-40,-213,1.8,true)}
     ${repeat(70,i=>{
       const x=-121+i%14*29+8*Math.sin(i),z=-134+Math.floor(i/14)*21+4*Math.cos(i)
@@ -46,14 +53,17 @@ export function mapArt(){
     <path d="${shore}" stroke="#ebc677" stroke-width="65" fill="#56b6cb"/>
     <path d="${shore}" stroke="#fff0b2" stroke-width="14" fill="#56b6cb"/>
     <path d="${shore}" fill="url(#waves)"/>
+    <path d="M-240 440H100L170 240V920H-240Z" fill="#36d4c7"/>
+    <circle cy="550" r="22" fill="#fff6cb"/><circle cx="94" cy="515" r="23" fill="#fff6cb"/><circle cx="-120" cy="620" r="25" fill="#fff6cb"/>
+    <circle cx="690" cy="-420" r="26" fill="#75ecdd"/>
     <circle cx="284" cy="174" r="17" fill="#fadc92" stroke="#fff5c6" stroke-width="5"/>
     <use href="#lake" fill="#5db9ce" stroke="#f9e6a0" stroke-width="7"/>
     <use href="#lake" fill="#50aabe"/>
     <use href="#lake" fill="url(#waves)" opacity=".8"/>
     ${peak(summit.x,summit.z,.68,false)}
     <g fill="none" stroke-linejoin="round" stroke-linecap="round">
-      <path d="${roads}" stroke="#964827" opacity=".62" stroke-width="9"/>
-      <path d="${roads}" stroke="#fff0ad" stroke-width="5"/>
+      <path d="${roads}" stroke="#964827" opacity=".62" stroke-width="16"/>
+      <path d="${roads}" stroke="#fff0ad" stroke-width="9"/>
       <path d="M${snowBase.x} ${snowBase.z}V-215" stroke="#357caa" stroke-width="6" stroke-dasharray="4 9"/>
     </g>
     ${hills.map(p=>peak(p.x,p.z,p.z<-150?.84:.46,p.z<-150)).join('')}
@@ -68,7 +78,7 @@ export function mapArt(){
       <path fill="#fff7d5" d="M101 16H114V24H101Z"/>
       <path fill="#ffc887" d="M-332 15Q-300-4-280 15L-287-7H-325Z"/>
     </g>
-    <g transform="translate(-360 -241)" fill="#fff6ce" stroke="#82552b">
+    <g transform="translate(-1120 -735) scale(2)" fill="#fff6ce" stroke="#82552b">
       <circle r="32" stroke-width="4"/><path d="M0-37L10-10L33 0L10 9L0 28L-10 9L-33 0L-10-10Z" stroke-width="3"/>
       <path d="M-12 3L0-37L12 3L0-3Z" fill="#d44b24"/>
     </g>
@@ -89,28 +99,28 @@ export function updatePins(node:HTMLElement,cards:Set<number>,x:number,z:number)
   if(!layout||layout.key!==key){
     node.innerHTML=ids.map(id=>`<g class="map-spot" data-spot="${id}"><title>${t(spots[id].name)}</title>
       <path stroke="#6c4127" stroke-width="4" fill="none"/>
-      <g><circle r="33" fill="#fff7ce" stroke="#753c21" stroke-width="5"/>
-      <g transform="translate(-28 -28) scale(.875)">${motifs[id]}</g></g></g>`).join('')
+      <g><circle r="61" fill="#fff7ce" stroke="#753c21" stroke-width="5"/>
+      <g transform="translate(-53 -53) scale(1.66)">${motifs[id]}</g></g></g>`).join('')
     layout={key,order:ids.slice().sort((a,b)=>a-b),positions:[]}
     badges.set(node,layout)
   }
-  if(layout.positions.length===ids.length&&layout.positions.every(p=>Math.hypot(x-p.x,z-p.z)>87))return
+  if(layout.positions.length===ids.length&&layout.positions.every(p=>Math.hypot(x-p.x,z-p.z)>157))return
   const positions:{x:number,z:number}[]=[]
   for(const id of layout.order){
     const origin=spots[id]
     let best=origin as {x:number,z:number},cost=Infinity
     // Spiral of candidate positions. Prefer the nearest, then a short
     // pointer leading outwards from the dense cluster by the old lake.
-    for(let r=0;r<=320;r+=20){
+    for(let r=0;r<=670;r+=34){
       if(r>cost)break
       for(let k=0;k<(r?24:1);k++){
         const a=Math.PI*k/12
         const px=origin.x+r*Math.sin(a),pz=origin.z-r*Math.cos(a)
-        if(px<left+45||px>right-45||pz<top+45||pz>bottom-45)continue
+        if(px<left+75||px>right-75||pz<top+75||pz>bottom-75)continue
         const d=Math.hypot(px-x,pz-z)
-        if(d<94||positions.some(p=>Math.hypot(p.x-px,p.z-pz)<77))continue
-        const overlap=layout.order.some(other=>other!==id&&Math.hypot(spots[other].x-px,spots[other].z-pz)<46)
-        const score=r+(overlap?44:0)+(d<115?8:0)
+        if(d<163||positions.some(p=>Math.hypot(p.x-px,p.z-pz)<140))continue
+        const overlap=layout.order.some(other=>other!==id&&Math.hypot(spots[other].x-px,spots[other].z-pz)<78)
+        const score=r+(overlap?44:0)+(d<185?8:0)
         if(score<cost){best={x:px,z:pz};cost=score}
       }
     }

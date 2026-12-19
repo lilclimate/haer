@@ -100,6 +100,6 @@ export function classify(audio:Float32Array,words:number[][][][],target:number){
   const best=Math.min(...distances)
   const winner=distances.indexOf(best)
   const lead=Math.min(...distances.filter((_,i)=>i!==winner))-best
-  if(best<.35&&lead>.025&&winner===target)return 'correct'
+  if(best<.35&&lead>.02&&winner===target)return 'correct'
   return best<.28&&lead>.05&&winner!==target?'other':'unclear'
 }

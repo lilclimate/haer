@@ -6,7 +6,7 @@ import {beaches,cliffView,createWorld,heightAt,onSummit,pickSurfaces,summit,type
 import {createCastle} from './castle'
 import {createSpots} from './spots'
 import type {Journey} from './game'
-import {smooth,clamp,spots} from './places'
+import {smooth,clamp,spots,regions} from './places'
 
 function discMap(paint:(ctx:CanvasRenderingContext2D)=>void) {
   const canvas=document.createElement('canvas')
@@ -210,24 +210,31 @@ export function createView(g:Journey,host:HTMLElement){
       smooth((h.r+6-Math.abs(x-h.x))/7)*smooth((h.z-z)/6)*smooth((h.r+20+z-h.z)/14)),0)
     const cliff=Math.max(rock,cliffView(x,z),behind(7,14,15),behind(11,12,14))*(1-air)
     const pan=followX+(29-followX)*vista-Math.sign(x-summit.x)*base*5.6
+    const polarView=lookout*smooth((11-distance(19))/7)
     const skyView=dusk+rainbow
     const lift=9.25+6*Math.max(climb,vista)*(1-skyView)+5*base+14*cliff+13*air+
       11.5*approach+glacierTrail*(17-6*climb)-2*skyView
     const depth=16.1-13*cliff+4.4*air+15*approach+18*glacierTrail+3*skyView
-    camera.position.set(pan,followY+lift*zoom,followZ+depth*zoom)
+    camera.position.set(pan,followY+lift*zoom+polarView*28,followZ+depth*zoom-polarView*16)
     const focus=2.46+.75*open*smooth((14-distance(4))/9)-.56*swim+2.86*glacierTrail+
       2.87*lighthouse+1.65*skyView
     const altitude=clamp(followY-Math.max(0,heightAt(followX,followZ)),0,21)
     camera.lookAt(pan,followY+focus-grip*2.3-air*(1.6+altitude*.47)*(1-approach),
-      followZ-2.25+grip*3.2+air*1.8-4*glacierTrail-11*approach)
+      followZ-2.25-5*polarView+grip*3.2+air*1.8-4*glacierTrail-11*approach)
     camera.updateMatrixWorld()
     const shade=smooth((21-distance(5))/14)*(1-air)
-    sky(x,z,shade,vista,dusk)
+    const [,,forest,snow,,red,sand,volcano,rain,ice]=regions(x,z)
+    const tint=new T.Color(0xffffff)
+    for(const [weight,color] of [[forest,0x9acaaf],[snow,0xc0deff],[red,0xffbb82],[sand,0xffedbd],[volcano,0xff8966],[rain,0x95eed9],[ice,0xffefd3]]){
+      if(weight)tint.lerp(new T.Color(color),weight)
+    }
+    sky(x,z,shade,vista,dusk,tint,y)
+    sun.color.set(0xffeed0).multiply(tint)
     hemi.color.set(0xfff8ee).lerp(duskMist,dusk)
     hemi.intensity=1.58-shade*.87;sun.intensity=2.17-shade*1.84-dusk*.67
-    fog.color.set(0xd6eff6).lerp(forestMist,shade).lerp(duskMist,dusk)
-    const pullback=panorama*25+28*approach+18*glacierTrail+12*wideWater
-    fog.near=29-shade*10+pullback;fog.far=83-shade*24+pullback
+    fog.color.set(0xd6eff6).lerp(forestMist,shade).lerp(duskMist,dusk).multiply(tint)
+    const pullback=40*polarView+panorama*25+28*approach+18*glacierTrail+12*wideWater
+    fog.near=29-shade*10+pullback;fog.far=83-shade*24+pullback-rain*14-forest*9
     sun.position.set(x-17,y+31,z+11);sun.target.position.set(x,y,z-4)
     castle.root.position.set(x,y,z);castle.root.rotation.set(0,g.yaw,0,'YXZ')
     castle.root.userData.curvature=0

@@ -1,7 +1,8 @@
+import {groves} from './biomes'
 import {addStack,stacks,footRadius,grippable,buildColumns,columnAt,columns,high,hillAt,hills,inner,outer,radius as distanceTo,topRadius,wall} from './climbing'
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { regions, spots } from './places'
+import { regions, spots,regionAt } from './places'
 import {createLandscape} from './landscape'
 
 // Coordinates are in metres. North is -Z. The road is a route through open
@@ -11,7 +12,7 @@ export type Travel = 'walk'|'climb'|'swim'|'fly'
 export const summit = {x:-40,z:7}
 export const climbBases = [{x:-19,z:7},{x:-61,z:7}]
 // The unrounded bounds also drive navigation, the atlas and save validation.
-const halfX=120*Math.sqrt(10),halfZ=81.5*Math.sqrt(10)
+const halfX=1200,halfZ=815
 export const bounds={minX:10-halfX,maxX:10+halfX,minZ:-13.5-halfZ,maxZ:-13.5+halfZ}
 export const snowBase={x:-40,z:-184}
 export const takeoff={x:-323,z:6}
@@ -19,7 +20,14 @@ export const beaches = [
   {land:{x:10,z:24},water:{x:14,z:24}},
   {land:{x:115,z:11},water:{x:110,z:11}},
   {land:{x:284,z:107},water:{x:284,z:114}},
-  {land:{x:284,z:159.5},water:{x:284,z:153.5}}
+  {land:{x:284,z:159.5},water:{x:284,z:153.5}},
+  {land:{x:0,z:438},water:{x:0,z:443}},
+  {land:{x:0,z:534},water:{x:0,z:529}},
+  {land:{x:690,z:-402},water:{x:690,z:-407}},
+  {land:{x:-320,z:-668},water:{x:-320,z:-673}},
+  {land:{x:-380,z:-701},water:{x:-380,z:-706}},
+  {land:{x:-120,z:597},water:{x:-120,z:592}},
+  {land:{x:94,z:495},water:{x:94,z:490}}
 ]
 export const MAIN_ROAD: Point[] = [[-94,20],[-78,27],[-61,22],[-42,24],[-22,34],[0,32],[12,36],[29,45],[51,46],[73,46],[95,40],[112,35],[117,28],[116,20],[105,20]]
 export const NORTH_ROAD: Point[] = [[116,20],[119,7],[118,-8],[112,-17],[105,-22],[105,-38],[96,-49],[82,-51],[63,-60],[47,-66],[22,-60],[2,-65],[-17,-61],[-39,-62],[-57,-56],[-70,-39],[-87,-27],[-92,-8],[-94,20]]
@@ -41,6 +49,19 @@ export const CROSS_ROAD=[...WEST_ROAD,...MAIN_ROAD.slice(1,-2),...EAST_ROAD]
 export const SNOW_ROAD:Point[]=[[-57,-56],[-58,-71],[-48,-84],[-33,-99],[-32,-118],[-48,-138],[-46,-155],[-40,-171],[-40,-184]]
 export const ECHO_ROAD:Point[]=[[-274,20],[-286,22],[-296,18],[-306,16]]
 const added:Point[][]=[WEST_ROAD,EAST_ROAD,SNOW_ROAD,ECHO_ROAD,[[284,98],[284,107]],[[284,159.5],[285,166],[284,174]]]
+export const highways:Point[][]=[
+  [[210,-817],[210,-641],[-95,-400]],
+  [[-1180,7],[-355,7]],[[378,95],[520,77],[1200,77]],
+  [[-355,7],[-420,140],[-700,410],[-720,410],[-885,550],[-910,550]],
+  [[-42,24],[-55,100],[-410,270],[-700,410],[-720,410],[0,410],[0,438]],
+  [[0,32],[0,275],[17,301],[17,312],[0,320],[0,410]],[[117,28],[85,150],[17,301],[17,312],[0,320]],
+  [[284,98],[218,99],[85,150]],
+  [[-48,-138],[-95,-248],[-95,-400],[-320,-580],[-320,-668]],
+  [[-355,7],[-510,-210],[-320,-580]],
+  [[-95,-248],[350,-255],[690,-400],[780,-449]],
+  [[119,7],[118,-8],[122,-18],[168,-22],[173,-40],[350,-255]],[[520,77],[690,-400]]
+]
+added.push(...highways)
 export const paths=[...roads,...trails,...added]
 export const pickSurfaces: T.Object3D[] = []
 const {sin, cos, min, max, sqrt, abs, floor, exp, PI} = Math
@@ -70,15 +91,17 @@ function iceDeck(x:number,z:number){
 function atCloud(x:number,z:number){return sq(x+340)+sq(z+25)}
 function atIsland(x:number,z:number){return sq(x-284)+sq(z-174)}
 export function coastZ(x:number){
+  if(x<119)return 280+160*ease((119-x)/110)+500*ease((-x-240)/110)
   return 110+170*ease((242-x)/123)+ease((abs(x-284)-20)/28)*(4*sin(.085*x)+2*sin(.22*x))
 }
 export function isSea(x:number,z:number){
-  return z>100 && z>coastZ(x) && atIsland(x,z)>289
+  return (z>100||z< -670)&&seaShore(x,z)<0
 }
 // Signed shore distance, including the isolated island beach.
 function seaShore(x:number,z:number){
-  if(z<84||x<110)return 30
-  return max(coastZ(x)-z,17-sqrt(atIsland(x,z)))
+  if(z< -600)return max(z+670,x-200,15-Math.hypot(x+320,z+750),13-Math.hypot(x+380,z+690))
+  if(z<84)return 30
+  return max(coastZ(x)-z,17-sqrt(atIsland(x,z)),18-Math.hypot(x,z-550),25-Math.hypot(x+120,z-620),22-Math.hypot(x-94,z-515))
 }
 const reefs = [
   [275,122,3.7],[293,127,3.3],[274,134,4.6],[295,138,4.1],
@@ -106,6 +129,8 @@ export function cliffView(x:number,z:number) {
 // The lake and the crescent bay overlap. The northern outlet continues under
 // the wooden bridge. A positive distance means dry ground.
 function shore(x:number,z:number,legacy=false) {
+  if(z< -600)return seaShore(x,z)
+  if(x>600&&z< -300)return Math.min(30,Math.hypot(x-690,z+420)-16)
   if(z>55)return seaShore(x,z)
   if (x < -5 || z < -53) return 20
   const main = (sqrt(sq((x-62)/51.9)+sq((z-5)/35.5))-1)*39
@@ -127,7 +152,16 @@ function landscape(x:number,z:number) {
   const border = max(0,3-margin(x,z))
   const hills = .94+.52*sin(x*.11+z*.03)*cos(z*.12)+.39*sin(z*.065-x*.057)
     +.16*sin(z*.21+x*.14)+1.14*exp(-.011*(sq(x+7)+sq(z-17)))
-  const y = .76*(1-exp(-d*.35))+ease(d/13)*hills + ease(d/8)*min(15-13.5*ease((z-52)/14),.085*border*border)*(.81+.21*sin(x*.37+z*.34))
+  if(z< -730&&Math.hypot(x+320,z+750)<16)return 24*ease(d/6)
+  let y = .76*(1-exp(-d*.35))+ease(d/13)*hills + ease(d/8)*min(15-13.5*ease((z-52)/14),.085*border*border)*(.81+.21*sin(x*.37+z*.34))
+  if(x< -360||x>390||z< -265||z>140){
+    const [,,,snow,,red,sand,,rain,ice]=regions(x,z)
+    const dunes=6+3*sin(.052*x+.023*z)+2*cos(.076*z)
+    const steps=4*(ease((390-z)/35)+ease((300-z)/35)+ease((240-z)/35))
+    y+=ease(d/13)*(sand*dunes*ease(Math.hypot(x+720,z-410)/45)+steps*rain+
+      red*ease((-x-360)/110)*ease((abs(z-7)-23)/35)*13+
+      snow*ease((-z-270)/100)*(5+3*cos(.043*x)))-ice*(y-.85)*ease(d/10)
+  }
   if(Math.abs(x-canyonWall.x)<footRadius(canyonWall)){
     const d=distanceTo(canyonWall,x,z)
     if(d<footRadius(canyonWall))return y+(5-y)*ease((footRadius(canyonWall)-d)/5)
@@ -181,7 +215,12 @@ export function isWater(x:number,z:number) {
 export function nearBank(x:number,z:number) {
   return shore(x,z)>-4.2
 }
+export function lavaFlow(x:number,z:number){return z< -340&&z> -431&&abs(x-820-6*sin(z*.1))<3}
 function dry(x:number,z:number) {
+  if(abs(x)<12&&abs(z-306)<2.6)return false
+  if((abs(z-545)<3&&abs(abs(x)-6)<3)||(abs(z-405)<3&&abs(abs(x+720)-6)<3))return false
+  if((abs(z-541)<4&&abs(abs(x+910)-9)<4)||(abs(z+589)<4&&abs(abs(x+320)-9)<4))return false
+  if(lavaFlow(x,z)||z< -730&&Math.hypot(x+320,z+750)>9&&Math.hypot(x+320,z+750)<16)return false
   if (!(margin(x,z)>=0)) return false
   if(abs(z-92.5)<2.4&&x>284.6&&x<294)return false
   if(abs(z-12.24)<4.1&&abs(x+306)>5.6&&abs(x+306)<16.45)return false
@@ -209,13 +248,13 @@ function roadDistance(x:number,z:number,network=paths) {
 type Feature = {x:number,z:number,r:number,h:number,kind:number,angle:number}
 const generated: Feature[] = []
 const buckets = new Map<number,Feature[]>()
-function cell(x:number,z:number) {return floor(x/8)+floor(z/8)*128}
+function cell(x:number,z:number) {return floor(x/8)+floor(z/8)*512}
 function plant(x:number,z:number,r:number,h:number,kind:number,angle=0) {
   const feature={x,z,r,h,kind,angle}
   generated.push(feature)
   const key=cell(x,z)
   for(let a=-1;a<=1;a++) for(let b=-1;b<=1;b++) {
-    const k=key+a+128*b
+    const k=key+a+512*b
     if (!buckets.has(k)) buckets.set(k,[])
     buckets.get(k)!.push(feature)
   }
@@ -235,6 +274,8 @@ function clearOfDecks(x:number,z:number,pad:number) {
            x>102-pad && x<113+pad && abs(z-20)<3+pad)
 }
 function openLake(x:number,z:number,pad:number) {
+  if(z< -600)return margin(x,z)>=0&&seaShore(x,z)<=-pad&&Math.hypot(x+345,z+700)>pad+3
+  if(x>600&&z< -300)return shore(x,z)<=-pad
   if(z>84) return margin(x,z)>=0 && seaShore(x,z)<=-pad &&
     !buoys.some(([a,b])=>sq(x-a)+sq(z-b)<sq(.42+pad)) &&
     !reefs.some(([a,b,r])=>sq(x-a)+sq(z-b)<sq(r+pad))
@@ -259,7 +300,7 @@ export function canTravel(travel:Travel,x:number,z:number) {
 // Each group is a connected surface for ONE type of equipment. A path must
 // never silently climb a cliff, cross an ocean or change to flight.
 export function surface(travel:Travel,x:number,z:number) {
-  if(travel==='swim')return z>84?'sea':'lake'
+  if(travel==='swim')return z>84?'sea':z< -600?'polar':x>600?'spring':'lake'
   const face=climbFace(x,z)
   if(travel==='climb')return face
   if(travel==='walk'&&face&&'r' in face&&distanceTo(face,x,z)<=Number(face.r))return face
@@ -268,6 +309,10 @@ export function surface(travel:Travel,x:number,z:number) {
   if(iceDeck(x,z))return 'glacier'
   if(atCloud(x,z)<=81)return 'cloud'
   if(atIsland(x,z)<=289)return 'island'
+  if(z< -670&&x<200)return 'ice'
+  if(Math.hypot(x,z-550)<=18)return "atoll"
+  if(Math.hypot(x+120,z-620)<=25)return "westCay"
+  if(Math.hypot(x-94,z-515)<=22)return "eastCay"
   return 'mainland'
 }
 export function shoreTransfer(travel:Travel,x:number,z:number) {
@@ -381,12 +426,43 @@ for(const p of generated){
   if(p.kind>=0&&p.kind!==7&&stacks.some(q=>distanceTo(q,p.x,p.z)<q.r+p.r+6.5))
     cleared.add(p)
 }
+// Keep the legacy seed sequence unchanged. Use the same obstacles for flight and walking.
+const wilderness:{x:number,z:number,h:number,zone:number}[]=[]
+const rng=dice(1212)
+for(let i=0;i<14700;i++){
+  const x=-1190+rng()*2400,z=-828+rng()*1629
+  if(x>-378&&x<390&&z>-270&&z<165||shore(x,z)<7||climbFace(x,z)||hillAt(x,z,9)||lavaFlow(x,z))continue
+  if(roadDistance(x,z)<6||spots.some(s=>distanceTo(s,x,z)<19)||beaches.some(b=>distanceTo(b.land,x,z)<10))continue
+  if(buckets.get(cell(x,z))?.some(p=>distanceTo(p,x,z)<11))continue
+  const weights=regions(x,z)
+  let roll=rng(),zone=weights.findIndex(w=>(roll-=w)<=0)
+  if(zone<0||zone===9&&rng()<.76)continue
+  const h=(zone===8?9:zone===9?2:5)*(.6+rng())
+  wilderness.push({x,z,h,zone})
+  plant(x,z,.65,h,-2)
+}
+// Space the roadside arrows within one fog distance of the next one.
+for(const road of highways)for(let i=1;i<road.length;i++){
+  const [ax,az]=road[i-1],[bx,bz]=road[i]
+  const angle=Math.atan2(az-bz,bx-ax)
+  const n=Math.ceil(Math.hypot(ax-bx,az-bz)/32)
+  for(let j=0;j<=n;j++){
+    const x=ax+(bx-ax)*j/n+5*sin(angle),z=az+(bz-az)*j/n+5*cos(angle)
+    if(abs(x)<350&&abs(z)<165||!canStand(x,z)||hillAt(x,z,10)||roadDistance(x,z)<4)continue
+    if(spots.some(s=>distanceTo(s,x,z)<18)||beaches.some(b=>distanceTo(b.land,x,z)<9))continue
+    if(signs.some(p=>distanceTo(p,x,z)<12))continue
+    const colour=[0x50ad42,0x417ac4,0x187a52,0x478ddb,0x258588,0xb04327,0xbf6720,0x922e41,0x087951,0x3079a5][regionAt(x,z)]
+    signs.push({x,z,angle,colour})
+    plant(x,z,.16,2.76,-1)
+  }
+}
 const features=generated.filter(p=>!cleared.has(p))
 for(const [key,nearby] of buckets)buckets.set(key,nearby.filter(p=>!cleared.has(p)))
 
 // Take-off and landing need a wider footprint than walking. The tall
 // landmarks have spinning sails or spreading branches beyond their trunks.
 function radius(p:Feature) {
+  if(p.kind===-2)return p.h*.45
   if(p.kind===-1)return p.h===8?6:max(2.3,p.r)
   return p.kind===5||p.kind===7?p.r:.44*p.h
 }
@@ -395,6 +471,7 @@ export function landingAt(x:number,z:number):'walk'|'swim'|null {
   if(col&&(!topRadius(col)||col.r<6||distanceTo(col,x,z)>col.r-4))return null
   if(margin(x,z)<2.7 || !clearOfDecks(x,z,3.4))return null
   // Ice eaves and the rock arch leave room for the balcony, not an open rotor.
+  if(Math.hypot(x-780,z+490)<40||Math.hypot(x,z-550)<25)return null
   if(glacier(x,z)||atIsland(x,z)<24*24 || abs(x-284)<16&&z>140&&z<161)return null
   if(abs(z-92.5)<3.15&&x>283&&x<296)return null
   if(abs(z-12.24)<5.4&&abs(x+306)>4.6&&abs(x+306)<19.4)return null
@@ -415,13 +492,18 @@ function ceiling(x:number,z:number,r:number,top:number){
   const p={x,z,r,top}
   for(let a=floor((x-r-15)/24);a<=floor((x+r+15)/24);a++)
     for(let b=floor((z-r-15)/24);b<=floor((z+r+15)/24);b++){
-      const key=a+b*64
+      const key=a+b*256
       if(!envelopes.has(key))envelopes.set(key,[])
       envelopes.get(key)!.push(p)
     }
 }
 for(const p of features)ceiling(p.x,p.z,radius(p)+2,landscape(p.x,p.z)+(p.kind===-1?p.h+3:p.h*1.06)+3.8)
 for(const p of [...hills,...columns])ceiling(p.x,p.z,p.r+2,p.h+5)
+ceiling(-910,541,12,24)
+ceiling(-320,-589,12,17)
+ceiling(-720,405,10,15)
+ceiling(-320,-750,16,31)
+ceiling(0,308,12,32)
 ceiling(-40,-216,18,34)
 ceiling(-40,-201,12,22)
 ceiling(-340,-25,14,27)
@@ -433,7 +515,7 @@ export function flightHeight(x:number,z:number){
   const dx=max(0,abs(x-summit.x)-8),dz=max(0,abs(z-summit.z)-6.5)
   let y=8+8.5*ease(1-sqrt(dx*dx+dz*dz)/22)
   y=max(y,heightAt(x,z)+4)
-  const nearby=envelopes.get(floor(x/24)+floor(z/24)*64)
+  const nearby=envelopes.get(floor(x/24)+floor(z/24)*256)
   if(nearby)for(const p of nearby){
     if(p.top<=y)continue
     const d2=sq(p.x-x)+sq(p.z-z)
@@ -638,8 +720,15 @@ function meadowTexture(x0:number,z0:number,width:number,depth:number,scale:numbe
   g.restore()
   // Contact shadows stay visible on machines without shadow maps.
   for (const f of features) {
+    if(f.x<x0-10||f.x>x0+width+10||f.z<z0-10||f.z>z0+depth+10)continue
     wash(f.x+.32,f.z+.1,f.kind===5?f.r*1.7:f.h*.55,'#233e3c67')
     wash(f.x,f.z,f.r*1.9,'#25392ca1')
+  }
+  // Gradually replace the old painted atlas with the procedural terrain at its perimeter.
+  if(scale===4)for(const [x,z,dx,dz] of [[-350,0,-72,0],[370,0,72,0],[0,-265,0,-72],[0,143,0,168]]){
+    const fade=g.createLinearGradient(x,z,x+dx,z+dz)
+    fade.addColorStop(0,'#ffffff00');fade.addColorStop(1,'#ffffff')
+    g.fillStyle=fade;g.fillRect(x0,z0,width,depth)
   }
   const tex=new T.CanvasTexture(canvas)
   tex.colorSpace=T.SRGBColorSpace
@@ -649,12 +738,17 @@ function meadowTexture(x0:number,z0:number,width:number,depth:number,scale:numbe
 function terrain(scene:T.Scene) {
   const atlas=new T.MeshLambertMaterial({map:meadowTexture(-422,-337,864,648,4),vertexColors:true})
   const original=new T.MeshLambertMaterial({map:meadowTexture(-134,-121,288,216,10),vertexColors:true})
-  const chunks:T.Mesh[]=[]
-  for(let x=-422;x<442;x+=24) for(let z=-337;z<311;z+=24){
+  const plain=new T.MeshLambertMaterial({vertexColors:true})
+  const palette=[0x9bd357,0x92bf7b,0x337455,0xd9eeff,0xeeb779,0xc95e39,0xffc354,0x423c50,0x20875b,0xb1e4ff].map(c=>new T.Color(c))
+  const sand=new T.Color(0xffedb8),path=new T.Color(0xefbc7a),ice=new T.Color(0xeaffff)
+  const chunks=new Map<number,T.Mesh>()
+  function make(x:number,z:number){
+    const outer=x< -422||x>=442||z< -337||z>=311
+    const border=x< -350||x>=370||z< -265||z>=143
     const center=x>=-134&&x<154&&z>=-121&&z<95
-    const mat=center?original:atlas
+    const mat=center?original:outer?plain:atlas
     const [x0,z0,width,depth]=center?[-134,-121,288,216]:[-422,-337,864,648]
-    const n=32
+    const n=outer?16:32
     const g=new T.PlaneGeometry(24,24,n,n)
     g.rotateX(-PI/2)
     const pos=g.getAttribute('position'),uv=g.getAttribute('uv')
@@ -666,20 +760,39 @@ function terrain(scene:T.Scene) {
       uv.setXY(k,(a-x0)/width,1-(b-z0)/depth)
       const light=.98+.046*sin(.67*a-.3*b)+.046*cos(.19*a+.21*b)
       const ridge=ease((1-margin(a,b))/10)
-      colors.push(light*(1-.2*ridge),light*(1-.29*ridge),light*(1+.35*ridge))
+      const tint=new T.Color(light*(1-.2*ridge),light*(1-.29*ridge),light*(1+.35*ridge))
+      if(border){
+        const w=regions(a,b),c=new T.Color(0,0,0)
+        w.forEach((v,i)=>{if(v){c.r+=palette[i].r*v;c.g+=palette[i].g*v;c.b+=palette[i].b*v}})
+        c.lerp(w[9]>.5?ice:sand,ease((9-shore(a,b))/7))
+        c.lerp(path,ease((3-roadDistance(a,b,highways))/1.8))
+        if(Math.hypot(a,b-550)<19)c.copy(sand)
+        if(lavaFlow(a,b))c.setHex(0xff4823)
+        if(b< -670&&a<200)c.copy(ice)
+        const mix=ease(max((-350-a)/72,(a-370)/72,(-265-b)/72,(b-143)/168))
+        tint.lerp(c.multiplyScalar(light+.08*sin(a*.21+b*.12)),mix)
+      }
+      colors.push(tint.r,tint.g,tint.b)
     }
     g.setAttribute('color',new T.Float32BufferAttribute(colors,3))
     g.computeVertexNormals()
     const land=new T.Mesh(g,mat)
     land.receiveShadow=true
     g.computeBoundingSphere()
-    scene.add(land);pickSurfaces.push(land);chunks.push(land)
+    scene.add(land);pickSurfaces.push(land);return land
   }
   return (x:number,z:number,panorama:boolean)=>{
-    const radius=panorama?250:119
-    for(const land of chunks){
-      const p=land.geometry.boundingSphere!.center
-      land.visible=sq(p.x-x)+sq(p.z-z)<radius*radius
+    const radius=panorama?11:5
+    const cx=floor((x-10)/24),cz=floor((z+1)/24)
+    for(const [id,mesh] of chunks){
+      const p=mesh.geometry.boundingSphere!.center
+      if(abs(p.x-x)<(radius+2)*24&&abs(p.z-z)<(radius+2)*24)continue
+      scene.remove(mesh);mesh.geometry.dispose();chunks.delete(id)
+      pickSurfaces.splice(pickSurfaces.indexOf(mesh),1)
+    }
+    for(let i=cx-radius;i<=cx+radius;i++)for(let j=cz-radius;j<=cz+radius;j++){
+      const id=i+256*j
+      if(!chunks.has(id))chunks.set(id,make(10+24*i,-1+24*j))
     }
   }
 }
@@ -731,8 +844,8 @@ function water(scene:T.Scene) {
   })
   const lake=new T.Mesh(geo,mat)
   scene.add(lake);pickSurfaces.push(lake)
-  const sea=new T.PlaneGeometry(312,232,208,155)
-  sea.rotateX(-PI/2).translate(286,0,200)
+  const sea=new T.PlaneGeometry(1700,850,680,340)
+  sea.rotateX(-PI/2).translate(465,0,509)
   const vertices=sea.attributes.position
   const shoreDepth=new Float32Array(vertices.count)
   for(let i=0;i<vertices.count;i++)shoreDepth[i]=-seaShore(vertices.getX(i),vertices.getZ(i))
@@ -745,9 +858,26 @@ function water(scene:T.Scene) {
       .replace('vec2(12.,24.)','vec2(284.,110.)').replace('vec2(112.5,11.)','vec2(284.,157.)')
       .replace('vec3(.065,.285,.55)','vec3(.035,.435,.66)')
   })
+  turquoise.fragmentShader=turquoise.fragmentShader.replace('float sun=',`
+    c=mix(c,vec3(.035,.76,.66)+.04*ripples,.74*(1.-smoothstep(100.,240.,p.x)));
+    if(p.y<0.) c=mix(c,vec3(.09,.36,.56)+.04*ripples,.8);
+    float sun=`)
+  const northWater=new T.PlaneGeometry(1600,260).rotateX(-PI/2).translate(-550,0,-800)
+  northWater.setAttribute('shoreDepth',new T.Float32BufferAttribute([8,8,8,8],1))
+  const polar=new T.Mesh(northWater,turquoise)
+  const pool=new T.Mesh(new T.CircleGeometry(16,48).rotateX(-PI/2).translate(690,0,-420),mat)
+  scene.add(polar,pool);pickSurfaces.push(polar,pool)
+  const floe=new T.Mesh(new T.DodecahedronGeometry(1),new T.MeshLambertMaterial({color:0xd2f7ff}))
+  floe.position.set(-345,.35,-700);floe.scale.set(3,1.6,3);floe.userData.blocked=true
+  scene.add(floe);pickSurfaces.push(floe)
   const ocean=new T.Mesh(sea,turquoise)
   scene.add(ocean);pickSurfaces.push(ocean)
-  return (t:number)=>clock.value=t
+  return (t:number,x:number,z:number)=>{
+    clock.value=t
+    ocean.visible=z>coastZ(x+110)-125&&x> -440
+    lake.visible=abs(x-88)<220&&abs(z)<180
+    polar.visible=z< -550
+  }
 }
 
 const pebble=new T.IcosahedronGeometry(1)
@@ -904,6 +1034,7 @@ function woodland(scene:T.Scene) {
   // path. Trunks and boulders themselves are solid.
   const cylinder=new T.CylinderGeometry(.92,1,1,9)
   for(const f of features){
+    if(f.kind===-2)continue
     const y=landscape(f.x,f.z)
     if (f.kind!==5&&f.kind!==7) {
       const pick=new T.Mesh(cylinder,wood)
@@ -1107,6 +1238,7 @@ function detailing(scene:T.Scene) {
 }
 export function createWorld(scene:T.Scene) {
   pickSurfaces.length=0
+  const tickWild=groves(scene,wilderness,landscape)
   const tickColumns=buildColumns(scene,pickSurfaces)
   const tickLand=terrain(scene)
   mountain(scene)
@@ -1117,10 +1249,11 @@ export function createWorld(scene:T.Scene) {
   const tickDetail=detailing(scene)
   return {
     update(time:number,dt:number,x:number,z:number,camera:T.Camera,y:number) {
+      tickWild(x,z,time,y)
       tickColumns(x,z,y)
       tickLandscape(x,z,y,dt,time)
       tickLand(x,z,camera.position.z-z>38)
-      tickWater(time)
+      tickWater(time,x,z)
       tickDetail(x,z,time)
       tickTrees(x,z,camera,dt)
     }

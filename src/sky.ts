@@ -39,9 +39,9 @@ export function horizon(scene:T.Scene){
   const plane=new T.Mesh(new T.PlaneGeometry(336,56),new T.MeshBasicMaterial({map,fog:false,depthWrite:false}))
   plane.renderOrder=-100
   scene.add(plane)
-  return (x:number,z:number,shade:number,vista:number,dusk:number)=>{
-    plane.position.set(x*.914,28+26*vista,z-92-42*vista)
+  return (x:number,z:number,shade:number,vista:number,dusk:number,tint:T.Color,y:number)=>{
+    plane.position.set(x*.976,28+y+26*vista,z-92-42*vista)
     plane.scale.setScalar(1+vista)
-    plane.material.color.setRGB(1-shade*.9-dusk*.52,1-shade*.71-dusk*.75,1-shade*.74-dusk*.19)
+    plane.material.color.setRGB(1-shade*.9-dusk*.52,1-shade*.71-dusk*.75,1-shade*.74-dusk*.19).multiply(tint)
   }
 }

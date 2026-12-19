@@ -209,3 +209,7 @@ html:lang(en) #boost{right:calc(50% + 14.2rem)}
 #demo,#replay{margin:0 auto .85rem;color:#12594e;padding:.55rem 1rem;border:1px solid #287560;border-radius:2rem;background:#fff9e3}
 #demo::before,#replay::before{content:'▶' / '';margin-right:.55rem}
 #replay[aria-pressed=true]::before{content:'■' / ''}
+#spread:has(> .chapter:nth-child(2):last-child){grid-template-columns:repeat(2,minmax(0,1fr));width:72%;margin-inline:auto}
+#spread h2{text-align:center;letter-spacing:normal}
+#region.long{font-size:.84rem;letter-spacing:normal;gap:.22rem;text-align:center}
+#region.long svg{width:1.4rem}

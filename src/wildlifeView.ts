@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {birdStart,fruitCount,names,type Collectible} from './fruit'
+import {isBird,names,type Collectible} from './fruit'
 import type {Journey} from './game'
 import {flightHeight} from './world'
 
@@ -22,7 +22,7 @@ function part(parent:T.Object3D,color:number,x:number,y:number,z:number,w:number
 }
 
 function animal(kind:number){
-  const bird=kind>=birdStart,color=colors[kind-fruitCount]
+  const bird=isBird(kind),color=colors[(kind-4)%colors.length]
   const root=new T.Group(),wings:T.Group[]=[]
   const dark=0x263747,cream=0xfff4cf
   const species=names[kind]
@@ -60,7 +60,7 @@ export function wildlifeView(scene:T.Scene){
       if(Math.hypot(g.x-p.x,g.z-p.z)>55)continue
       let a=visible.get(p)
       if(!a){a=animal(p.kind);scene.add(a.root);visible.set(p,a)}
-      const {root,wings,tail}=a,bird=p.kind>=birdStart
+      const {root,wings,tail}=a,bird=isBird(p.kind)
       const time=g.time-(g.picking?.target===p?g.picking.elapsed:0)
       const phase=time*(bird?1.6:1.1)+p.x
       const flap=Math.sin(phase*(names[p.kind]==='蜂鸟'?12:5))

@@ -10,8 +10,8 @@ try{
   p.on('request',r=>{if(/^https?:/.test(r.url()))errors.push(r.url())})
   await p.addInitScript(()=>{
     window.requestAnimationFrame=()=>0
-    localStorage['haer.travel.v1']=localStorage.savedTrip||JSON.stringify({version:2,x:0,z:32,cards:[],travel:'walk',moved:true,
-      harvest:{fruit:[{x:-5,z:32,kind:3},{x:5,z:32,kind:1}],counts:[0,0,0,0]}})
+    localStorage['haer.travel.v1']=localStorage.savedTrip||JSON.stringify({version:2,x:0,z:-52,cards:[],travel:'walk',moved:true,
+      harvest:{fruit:[{x:-5,z:-52,kind:3},{x:5,z:-52,kind:3}],counts:[0,0,0,0]}})
     window.permission={state:'granted'}
     navigator.permissions.query=async()=>permission
     window.calls=0

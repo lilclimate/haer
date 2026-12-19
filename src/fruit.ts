@@ -1,64 +1,59 @@
-import {start,type Point} from './places'
-import {bounds,canStand,canTravel,flightHeight,isSea,surface,type Travel} from './world'
+import {regionAt,start,type Point} from './places'
+import {canStand,canTravel,flightHeight,isSea,surface,type Travel} from './world'
 
 import wildlife from './wildlife.json'
 
-// Saved kind IDs are append-only: fruit 0–3, fish 4–15, birds 16–27.
+import {groups} from './groups'
+
+// IDs 0–27 retain their original meanings. Catalogue order is independent of save IDs.
 const animals=Object.keys(wildlife) as (keyof typeof wildlife)[]
-export const fruitCount=4,birdStart=16
 export const names=['西瓜','草莓','葡萄','苹果',...animals] as const
-export const icons=['🍉','🍓','🍇','🍎',...animals.map((_,i)=>i<12?'🐟':'🐦')]
+const group=names.map((_,id)=>groups.findIndex(row=>row.includes(id)))
+export const isFruit=(id:number)=>group[id]<10
+export const isBird=(id:number)=>group[id]>=13
+export function habitat(kind:number){
+  return isFruit(kind)?'walk':isBird(kind)?'fly':'swim'
+}
+export const zone=group.map(i=>i<10?i:i<13?[4,8,9][i-10]:i-13)
+const extra=Array.from('🍐🍒🫐🔴🥥🍍🟣🔴🌰🍈🐉🍊🍌🥭🟠🔴')
+export const icons=names.map((_,i)=>isFruit(i)?(['🍉','🍓','🍇','🍎'][i]??extra[i-28]):isBird(i)?'🐦':'🐟')
 export type Collectible=Point & {kind:number}
 export type Harvest={fruit:Collectible[],wildlife:Collectible[],counts:number[]}
 export const duration=2
-const count=240
+// Candidate rectangles only accelerate rejection sampling. Always check the actual biome.
+const boxes=[
+  [-110,5,-18,88],[6,129,-18,90],[-123,129,-107,-16],[-1170,240,-465,-110],
+  [145,1190,-50,790],[-1170,-135,-105,175],[-1170,-350,190,790],
+  [270,1190,-810,-60],[-350,165,190,790],[-1170,250,-810,-490]
+]
 const range=6
 const random=(lo:number,hi:number)=>lo+Math.random()*(hi-lo)
 const distance=(a:Point,b:Point)=>Math.hypot(a.x-b.x,a.z-b.z)
 
-function free(p:Point,others:Collectible[]){
-  return surface('walk',p.x,p.z)==='mainland'&&canStand(p.x,p.z)&&others.every(q=>distance(p,q)>8)
+function free(p:Point,others:Collectible[],spacing:number){
+  return surface('walk',p.x,p.z)==='mainland'&&canStand(p.x,p.z)&&others.every(q=>distance(p,q)>spacing)
     &&canStand(p.x-1,p.z)&&canStand(p.x+1,p.z)
     &&canStand(p.x,p.z-1)&&canStand(p.x,p.z+1)
 }
 
-// Keep one discovery within view at the start. Other slots cover the whole map.
+function valid(p:Collectible,others:Collectible[],spacing=4){
+  const {x,z,kind}=p,mode=habitat(kind)
+  if(!Number.isFinite(x)||!Number.isFinite(z)||regionAt(x,z)!==zone[kind])return false
+  if(mode==='walk')return free(p,others,spacing)
+  return canTravel(mode,x,z)&&(mode==='fly'||isSea(x,z))&&
+    others.every(q=>habitat(q.kind)!==mode||distance(p,q)>8)
+}
 function spawn(others:Collectible[],kind:number){
-  for(let i=0;i<500;i++){
-    const p=!others.length&&i<100
-      ? {x:start.x+random(4,5.5),z:start.z+random(-1,1)}
-      : {x:random(bounds.minX,bounds.maxX),z:random(bounds.minZ,bounds.maxZ)}
-    if(free(p,others))return {...p,kind}
+  const [left,right,top,bottom]=boxes[zone[kind]]
+  for(let i=0;i<800;i++){
+    const p=kind===0&&!others.length&&i<100
+      ? {x:start.x+random(4,5.5),z:start.z+random(-1,1),kind}
+      : {x:random(left,right),z:random(top,bottom),kind}
+    if(valid(p,others,i<120?8:4))return p
   }
-  // Deterministic fallback for unlucky rolls.
-  for(let x=bounds.minX;x<bounds.maxX;x+=4)
-    for(let z=bounds.minZ;z<bounds.maxZ;z+=4)
-      if(free({x,z},others))return {x,z,kind}
-  throw Error('No free fruit positions')
-}
-
-function habitat(kind:number){
-  return kind<fruitCount?'walk':kind<birdStart?'swim':'fly'
-}
-
-function validAnimal(p:Collectible,others:Collectible[]){
-  const mode=habitat(p.kind)
-  return Number.isFinite(p.x)&&Number.isFinite(p.z)&&canTravel(mode,p.x,p.z)
-    &&(mode==='fly'||isSea(p.x,p.z))
-    &&others.every(q=>habitat(q.kind)!==mode||distance(p,q)>8)
-}
-
-function spawnAnimal(others:Collectible[],kind:number){
-  const sea=habitat(kind)==='swim'
-  const left=sea?110:bounds.minX,top=sea?100:bounds.minZ
-  for(let i=0;i<500;i++){
-    const p={x:random(left,bounds.maxX),z:random(top,bounds.maxZ),kind}
-    if(validAnimal(p,others))return p
-  }
-  for(let x=left;x<bounds.maxX;x+=4)for(let z=top;z<bounds.maxZ;z+=4){
-    if(validAnimal({x,z,kind},others))return {x,z,kind}
-  }
-  throw Error('No wildlife position')
+  for(let x=left;x<right;x+=3)for(let z=top;z<bottom;z+=3)
+    if(valid({x,z,kind},others))return {x,z,kind}
+  throw Error('No habitat for '+names[kind])
 }
 
 export function restoreHarvest(data?:Harvest):Harvest{
@@ -66,32 +61,25 @@ export function restoreHarvest(data?:Harvest):Harvest{
     const n=data?.counts?.[i]
     return typeof n==='number'&&Number.isSafeInteger(n)&&n>=0?n:0
   })
-  const fruit:Collectible[]=[]
-  if(Array.isArray(data?.fruit))for(const p of data.fruit){
-    if(fruit.length===count)break
-    if(p&&Number.isFinite(p.x)&&Number.isFinite(p.z)&&Number.isInteger(p.kind)&&p.kind>=0&&p.kind<fruitCount&&free(p,fruit))
-      fruit.push({x:p.x,z:p.z,kind:p.kind})
-  }
-  const first=Math.floor(Math.random()*fruitCount)
-  while(fruit.length<count){
-    const kind=fruit.length<fruitCount?(first+fruit.length)%fruitCount:Math.floor(Math.random()*fruitCount)
-    fruit.push(spawn(fruit,kind))
-  }
-  const wildlife:Collectible[]=[]
-  const present=new Set<number>()
-  if(Array.isArray(data?.wildlife))for(const p of data.wildlife){
-    if(p&&Number.isInteger(p.kind)&&p.kind>=fruitCount&&p.kind<names.length&&validAnimal(p,wildlife)){
-      wildlife.push({x:p.x,z:p.z,kind:p.kind})
-      present.add(p.kind)
+  function restore(items:Collectible[]|undefined,fruit:boolean){
+    const result:Collectible[]=[],missing:number[]=[]
+    const totals=names.map(()=>0)
+    if(Array.isArray(items))for(const p of items){
+      if(!p||!Number.isInteger(p.kind)||!names[p.kind]||isFruit(p.kind)!==fruit)continue
+      if(totals[p.kind]>=(fruit?120:32))continue
+      totals[p.kind]++
+      if(valid(p,result))result.push({x:p.x,z:p.z,kind:p.kind})
+      else missing.push(p.kind)
     }
+    for(const kind of missing)result.push(spawn(result,kind))
+    for(let kind=0;kind<names.length;kind++){
+      if(isFruit(kind)!==fruit||totals[kind])continue
+      const population=fruit?12:isBird(kind)?16:10
+      for(let i=0;i<population;i++)result.push(spawn(result,kind))
+    }
+    return result
   }
-  for(let kind=fruitCount;kind<names.length;kind++){
-    if(present.has(kind))continue
-    // The airspace covers the whole map, much larger than the coastal waters.
-    const population=kind<birdStart?3:16
-    for(let i=0;i<population;i++)wildlife.push(spawnAnimal(wildlife,kind))
-  }
-  return {fruit,wildlife,counts}
+  return {fruit:restore(data?.fruit,true),wildlife:restore(data?.wildlife,false),counts}
 }
 
 export function nearest(items:Collectible[],pos:Point,mode:Travel='walk'){
@@ -118,11 +106,11 @@ export function nearest(items:Collectible[],pos:Point,mode:Travel='walk'){
 }
 
 export function collect(h:Harvest,target:Collectible):Harvest{
-  const key=target.kind<fruitCount?'fruit':'wildlife'
+  const key=isFruit(target.kind)?'fruit':'wildlife'
   const list=h[key],index=list.indexOf(target)
   if(index<0)return h
   const next=list.slice(),counts=h.counts.slice()
-  next[index]=key==='fruit'?spawn(list,Math.floor(Math.random()*fruitCount)):spawnAnimal(list,target.kind)
+  next[index]=spawn(list,target.kind)
   counts[target.kind]++
   return {...h,[key]:next,counts}
 }

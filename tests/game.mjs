@@ -58,7 +58,7 @@ try{
   assert.deepEqual(faults,[])
   const start=await advance(500)
   assert.equal(start.entry,'play')
-  assert.equal(start.spots.length,12)
+  assert.equal(start.spots.length,20)
   assert.equal(start.help,true)
   const spots=start.spots
   const go=async i=>{
@@ -157,7 +157,7 @@ try{
   await page.reload()
   await click('#continue')
   assert.deepEqual((await state()).cards,[2])
-  await seed({x:-980,z:305,cards:[0,2,77]})
+  await seed({x:-1980,z:305,cards:[0,2,77]})
   const bad=await state()
   assert.deepEqual(bad.cards,[0,2]);assert.equal(bad.player.z,32)
   await seed({x:105,z:-26,cards:[],moved:true})
@@ -177,19 +177,24 @@ try{
     if(i>=6)await snap('before-'+i)
     await page.keyboard.press('Space')
     assert.equal((await advance(2000)).active,i)
-    assert.equal((await state()).albumPage,i<6?1:2)
-    if(i===11){
-      assert.match((await state()).note,/十二处风景/)
-      assert.equal(await page.locator('#discoveries [data-spot]').count(),12)
+    assert.equal((await state()).albumPage,i<6?1:i<12?2:i<16?3:4)
+    if(i===19){
+      assert.match((await state()).note,/二十处风景/)
+      assert.equal(await page.locator('#discoveries [data-spot]').count(),20)
       await advance(390)
       await snap('last-card')
     }
-    const s=await advance([0,5750,6410,3900,6800,7200,3840,4900,3840,4410,2200,5350][i])
+    const s=await advance([0,5750,6410,3900,6800,7200,3840,4900,3840,4410,2200,5350][i]??4200)
     assert.equal(s.cards.length,i+1)
     await snap('spot-'+i)
     assert.equal(await page.locator('#discoveries [data-spot]').count(),i+1)
   }
   await click('#album')
+  for(const n of [4,3]){
+    assert.equal((await state()).albumPage,n)
+    await snap('full-album-'+n)
+    await click('#prev')
+  }
   assert.equal((await state()).albumPage,2)
   await snap('full-album-2')
   await click('.card[data-id="9"]')
@@ -209,8 +214,8 @@ try{
   assert.equal((await state()).album,false)
   await page.reload()
   await click('#continue')
-  assert.equal((await state()).cards.length,12)
-  assert.equal((await state()).active,11)
+  assert.equal((await state()).cards.length,20)
+  assert.equal((await state()).active,19)
   await page.keyboard.press('Space')
   await advance(2100)
   await page.keyboard.press('Space')

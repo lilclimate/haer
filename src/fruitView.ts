@@ -2,7 +2,7 @@ import * as T from 'three'
 import type {Journey} from './game'
 import {wildlifeView} from './wildlifeView'
 import {flightHeight,heightAt} from './world'
-import {icons,fruitCount,birdStart} from './fruit'
+import {icons,isFruit,isBird} from './fruit'
 
 // Each icon needs just one plain and one highlighted material.
 export function fruitView(scene:T.Scene){
@@ -29,11 +29,11 @@ export function fruitView(scene:T.Scene){
     let used=0
     const target=game.picking?.target??game.nearby
     animals(game,target)
-    const markers=target&&target.kind>=fruitCount?[...game.harvest.fruit,target]:game.harvest.fruit
+    const markers=target&&!isFruit(target.kind)?[...game.harvest.fruit,target]:game.harvest.fruit
     for(const p of markers){
       if(Math.hypot(p.x-game.x,p.z-game.z)>65)continue
       const active=target===p
-      const animal=p.kind>=fruitCount
+      const animal=!isFruit(p.kind)
       const material=materials[slots[p.kind]+(active?symbols.length:0)]
       if(!pool[used]){
         const sprite=new T.Sprite(material)
@@ -43,7 +43,7 @@ export function fruitView(scene:T.Scene){
       sprite.visible=true;sprite.material=material;sprite.renderOrder=active?20:0
       const size=active?3.5:2.6
       sprite.scale.setScalar(size)
-      const y=animal?(p.kind>=birdStart?flightHeight(p.x,p.z):0)+1.4:heightAt(p.x,p.z)
+      const y=animal?(isBird(p.kind)?flightHeight(p.x,p.z):0)+1.4:heightAt(p.x,p.z)
       sprite.position.set(p.x,y+size*.56+(animal?0:.12*Math.sin(game.time*3+p.x)),p.z)
     }
     for(;used<pool.length;used++)pool[used].visible=false

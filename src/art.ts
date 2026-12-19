@@ -1,3 +1,4 @@
+import {emblems,printFrontier} from './frontierArt'
 import {t} from './language'
 // All icons and postcard prints are drawn locally. Reuse the same visual motif
 // on the map hint, album slot and full-size card.
@@ -14,7 +15,7 @@ const flower=`<g transform="translate(32 32)">${range(5,i=>`<ellipse transform="
 const light=`<g transform="rotate(28 32 32)" stroke="#6e4b31" stroke-width="2"><path d="M32 31Q3-2 9 29Q14 42 32 31Q60-1 55 28Q53 42 32 31" fill="#d7f4e9"/><rect x="23" y="15" width="18" height="37" rx="9" fill="#5d4b31"/><circle cx="32" cy="44" r="12" fill="#ffe561"/><path d="M18 6Q25 6 30 19M44 6Q37 6 35 18M17 46l-7 3M47 44l8 3M32 59v5" fill="none"/></g>`
 const pine=`<path d="M-3 0V-22H3V0" fill="#794230"/><path d="M0-72L-15-40H-9L-22-20H-15L-28-5H28L15-20H22L9-40H15Z" fill="currentColor"/>`
 const sprig=`<path d="M9 55Q29 33 55 12M19 45Q7 17 24 12Q33 22 19 45M24 42Q44 20 55 35Q50 49 24 42M36 25Q36 6 53 6Q58 22 36 25" stroke="#396447" fill="#76a856" stroke-width="3"/>`
-export const motifs=[mill,butterfly,fish,bird,flower,light,...newMotifs]
+export const motifs=[mill,butterfly,fish,bird,flower,light,...newMotifs,...emblems]
 export const icon=(n:number)=>svg(motifs[n])
 const badge=(body:string)=>svg(`<g stroke="#674025" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">${body}</g>`)
 export const travelIcons={
@@ -55,6 +56,7 @@ export const icons={
 const wave=(x:number,y:number,w:number)=>`<path d="M${x} ${y}q${w/4} 4 ${w} 0" fill="none" stroke="white" stroke-width="2" opacity=".56"/>`
 const lum=(x:number,y:number,r:number)=>`<circle cx="${x}" cy="${y}" r="${r*3}" fill="#faff8a" opacity=".11"/><circle cx="${x}" cy="${y}" r="${r}" fill="#fffb9f"/>`
 function print(i:number){
+  if(i>=12)return svg(printFrontier(i),'0 0 480 320')
   if(i>=6)return svg(newPrint(i),'0 0 480 320')
   const water=i===2||i===3,night=i===5
   const sky=['#7bcfd9','#ffc689','#58c9e6','#74bce1','#e6af9b','#11354e'][i]

@@ -11,7 +11,7 @@ const options={offline:true,viewport:{width:1024,height:768},locale:'zh-CN'}
 const args=['--enable-unsafe-swiftshader']
 const browser=await chromium.launch({args})
 const title={zh:'哈儿的移动城堡',en:"Haer's Moving Castle"}
-const all=Array.from({length:12},(_,i)=>i)
+const all=Array.from({length:20},(_,i)=>i)
 const trip={version:2,x:0,z:32,travel:'walk',cards:[0,7]}
 async function run(id,fixture,test){
   if(process.argv.length>2&&!process.argv.slice(2).includes(id))return
@@ -154,7 +154,7 @@ try{
     await click('#back')
     for(const lang of ['en','zh']){
       await choose(lang)
-      assert.equal(await txt('#page'),'2 / 2')
+      assert.equal(await txt('#page'),'2 / 4')
       assert.equal(await p.locator('.empty').count(),5)
       assert.equal(await p.locator('.empty').first().getAttribute('aria-label'),lang==='en'?'Undiscovered':'未发现')
       assert.equal(await p.locator('.chapter h2').first().textContent(),lang==='en'?'Snowy North':'北方雪山')
@@ -169,10 +169,10 @@ try{
     await tick(3100)
     for(const lang of ['en','zh']){
       await choose(lang)
-      assert.equal(await txt('#message'),lang==='en'?'You’ve collected all 12 postcards!':'十二处风景，都带回家啦')
+      assert.equal(await txt('#message'),lang==='en'?'You’ve collected all 20 postcards!':'二十处风景，都带回家啦')
       assert.equal(await txt('#earned figcaption'),lang==='en'?'Windmill Hill':'风车山丘')
-      assert.equal((await read()).cards.length,12)
-      assert.equal(await p.locator('.map-spot').count(),12)
+      assert.equal((await read()).cards.length,20)
+      assert.equal(await p.locator('.map-spot').count(),20)
       await snap('H04-all-'+lang)
     }
     await tick(2550)
@@ -188,7 +188,7 @@ try{
       await choose(lang)
       await tick(6000)
       assert.equal((await read()).entry,'resume')
-      assert.equal(await txt('#summary span'),lang==='en'?'Green Hills · Walk · 2/12':'青青草坡 · 行走 · 2/12')
+      assert.equal(await txt('#summary span'),lang==='en'?'Green Hills · Walk · 2/20':'青青草坡 · 行走 · 2/20')
       assert.equal(await txt('#continue'),lang==='en'?'Continue':'继续游戏')
       assert.equal(await raw(),original)
       await snap('H05-'+lang)
@@ -243,8 +243,8 @@ try{
     assert.match(await p.textContent('#contents'),/× 1/)
   })
   for(const [travel,kind,zh,en] of [['swim',4,'小丑鱼','Clownfish'],['fly',16,'麻雀','Sparrow']]){
-    const wildlife=[{kind,x:323.9,z:195},{kind:kind+1,x:313,z:189}]
-    await run('M04',{trip:{...trip,x:320,z:195,travel,harvest:{wildlife,counts:[2,0,0,0]}}},async({click,tick,txt,read,raw,snap,choose})=>{
+    const wildlife=[{kind,x:3,z:kind===4?600:32}]
+    await run('M04',{trip:{...trip,x:0,z:kind===4?600:32,travel,harvest:{wildlife,counts:[2,0,0,0]}}},async({click,tick,txt,read,raw,snap,choose})=>{
       await click('#continue')
       assert.equal((await read()).nearby.kind,kind)
       assert.match(await txt('#pick'),/捕获/)
@@ -305,12 +305,12 @@ try{
     await check('en')
   })
   const places={
-    en:['Windmill Hill','Rainbow Fields','Crescent Lake','White Stone Pier','Giant Tree Garden','Firefly Valley','Cedar Cabin','Crystal Peak','Coastal Lighthouse','Seashell Island','Echo Valley','Cloud Terrace'],
-    zh:['风车山丘','彩色花田','月牙湖','白石码头','巨树花园','萤火虫谷','雪松小屋','冰晶雪峰','海边灯塔','贝壳海岛','回声山谷','云端高台']
+    en:['Windmill Hill','Rainbow Fields','Crescent Lake','White Stone Pier','Giant Tree Garden','Firefly Valley','Cedar Cabin','Crystal Peak','Coastal Lighthouse','Seashell Island','Echo Valley','Cloud Terrace','Oasis Spring','Singing Dune','Misty Springs','Crater Lookout','Forest Falls','Turtle Atoll','Blue Ice Cave','Iceberg Summit'],
+    zh:['风车山丘','彩色花田','月牙湖','白石码头','巨树花园','萤火虫谷','雪松小屋','冰晶雪峰','海边灯塔','贝壳海岛','回声山谷','云端高台','绿洲泉眼','鸣沙丘','雾中温泉','火山口观景台','林中瀑布','海龟环礁','蓝冰洞','冰山之巅']
   }
   const regions={
-    en:['Green Hills','Blue Lakeside','Mystic Forest','Snowy North','Southeast Coast','Western Canyon'],
-    zh:['青青草坡','蓝色湖畔','神秘森林','北方雪山','东南海岸','西部峡谷']
+    en:['Green Hills','Blue Lakeside','Mystic Forest','Snowy North','Southeast Coast','Western Canyon','Desert Oasis','Volcanic Springs','Rainforest & Coral Isles','Polar Icefield'],
+    zh:['青青草坡','蓝色湖畔','神秘森林','北方雪山','东南海岸','西部峡谷','西南沙漠绿洲','东北火山温泉','南部热带雨林与珊瑚群岛','极北冰原']
   }
   await run('H08',{trip:{...trip,cards:all}},async({p,click,tick,choose,snap,txt})=>{
     async function layout(lang){
@@ -356,15 +356,16 @@ try{
         assert.equal(await p.getAttribute('#sound','aria-label'),lang==='en'?'Mute':'静音')
         assert.equal(await p.getAttribute('#minimap','aria-label'),lang==='en'?'Travel map, Green Hills, Walk':'旅行地图，青青草坡，行走')
         await click('#album')
-        for(const page of [0,1]){
+        for(const page of [0,1,2,3]){
+          const start=[0,3,6,8][page],end=[3,6,8,10][page]
           if(page)await click('#next')
           await layout(lang)
-          assert.deepEqual(await p.locator('.chapter h2').allTextContents(),regions[lang].slice(page*3,page*3+3))
-          assert.deepEqual(await p.locator('#pages figcaption').allTextContents(),places[lang].slice(page*6,page*6+6))
+          assert.deepEqual(await p.locator('.chapter h2').allTextContents(),regions[lang].slice(start,end))
+          assert.deepEqual(await p.locator('#pages figcaption').allTextContents(),places[lang].slice(start*2,end*2))
           assert.equal(await p.getAttribute('#next','aria-label'),lang==='en'?'Next page':'下一页')
           await snap('H08-'+mode+'-'+page+'-'+lang)
         }
-        await click('#prev')
+        for(let i=0;i<3;i++)await click('#prev')
         await click('#back')
       }
     }

@@ -74,7 +74,7 @@ export async function verifyExpansion({page,seed,advance,state,click,snap,go}){
   await change('walk','walk')
   assert.equal((await state()).player.z,107)
 
-  const cards=Array.from({length:11},(_,i)=>i)
+  const cards=Array.from({length:20},(_,i)=>i).filter(i=>i!==11)
   await seed({x:-292,z:6,version:2,cards})
   await hold('ArrowLeft',2300)
   await snap('stone-east')
@@ -94,11 +94,11 @@ export async function verifyExpansion({page,seed,advance,state,click,snap,go}){
   assert.equal((await state()).near,11)
   await press('Space')
   const last=await advance(2010)
-  assert.equal(last.cards.length,12)
-  assert.ok(last.note.includes('十二处'))
+  assert.equal(last.cards.length,20)
+  assert.ok(last.note.includes('二十处'))
   const loaded=await resume()
   assert.equal(loaded.active,11)
-  assert.equal(loaded.cards.length,12)
+  assert.equal(loaded.cards.length,20)
   assert.equal(loaded.note,'')
   assert.equal(await page.locator('#earned').isVisible(),false)
   await press('Space');await advance(2060)
@@ -115,7 +115,7 @@ export async function verifyExpansion({page,seed,advance,state,click,snap,go}){
       return {arrow:value('#player-arrow'),box:value('#atlas'),
         pins:[...document.querySelectorAll('#discoveries [data-spot] > g > circle')].map(n=>n.getBoundingClientRect().toJSON())}
     })
-    assert.equal(pins.length,12)
+    assert.equal(pins.length,20)
     for(const p of [...pins,arrow]){
       assert.ok(p.left>=box.left&&p.right<=box.right&&p.top>=box.top&&p.bottom<=box.bottom)
     }

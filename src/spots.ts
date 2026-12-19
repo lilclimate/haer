@@ -1,3 +1,4 @@
+import {frontier} from './frontier'
 import * as T from 'three'
 import { V, up, spin, random, orb, nut, round, floret, paint, Model, batch, put, refresh, avoidBlocking, type Site, type Frame } from './scenery'
 import { cabin, snowPeak, lighthouse, island, echo, cloudDeck } from './newSpots'
@@ -493,7 +494,7 @@ const hollow:Site = g=>{
 }
 
 export function createSpots(scene:T.Scene) {
-  const sites=[mill,meadow,lake,pier,garden,hollow,cabin,snowPeak,lighthouse,island,echo,cloudDeck]
+  const sites=[mill,meadow,lake,pier,garden,hollow,cabin,snowPeak,lighthouse,island,echo,cloudDeck,...frontier]
   const stops=sites.map((make,index)=>{
     const group=new T.Group()
     group.name=spots[index].name

@@ -39,7 +39,7 @@ class Heap {
     return first
   }
 }
-const key=(p:Point)=>p.z*2048+p.x
+const key=(p:Point)=>p.z*4096+p.x
 const distance=(a:Point,b:Point)=>Math.hypot(a.x-b.x,a.z-b.z)
 // Roads are also a sparse graph of known clear corridors. A long click on
 // another road should not flood-fill the intervening forest or lake.

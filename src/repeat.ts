@@ -1,4 +1,4 @@
-import {names,icons,fruitCount} from './fruit'
+import {names,icons} from './fruit'
 import {language,t,type Copy} from './language'
 import {classify} from './features'
 import templates from './templates.json'
@@ -290,8 +290,10 @@ export function setupRepeat(host:HTMLElement,g:Journey,sound:Sound,settings:HTML
     try{
       // The legacy templates contain four distractor words after the fruit.
       const words=templates[language]
-      const index=kind<fruitCount?kind:kind+(words.length-names.length)
-      const result=classify(audio,words,index)
+      const index=kind<4?kind:kind+(words.length-names.length)
+      // 飞鱼 and 鲱鱼 are both pronounced fēi yú. Do not count the homophone against the target.
+      const equivalent=language==="zh" ? names[kind]==="飞鱼" ? names.indexOf("鲱鱼") : names[kind]==="鲱鱼" ? names.indexOf("飞鱼") : -1 : -1
+      const result=classify(audio,equivalent<0?words:words.map((w,i)=>i===equivalent+4?[]:w),index)
       if(result==='correct'){
         if(reward.checked)g.rewardRepeat(rate.valueAsNumber)
         show('win','读对啦！')

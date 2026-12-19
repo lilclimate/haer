@@ -134,7 +134,7 @@ try{
   }
 
   // Begin a second trip just below the snow trail with the other eleven
-  // cards. From this point through reopening at 12/12 only real input writes.
+  // cards. From this point through reopening at 12/20 only real input writes.
   await withBrowser(async(page,read,advance)=>{
     await page.locator('#continue').evaluate(b=>b.click())
     await page.keyboard.press('2')
@@ -176,7 +176,7 @@ try{
   // Recover a damaged location, then interrupt both types of departure.
   // Reopen again without a fixture to verify the browser kept the stable pose.
   for(const bank of [true,false]){
-    const safe=bank?{x:10,z:24,yaw:-1.2}:{x:500,z:500,yaw:1}
+    const safe=bank?{x:10,z:24,yaw:-1.2}:{x:1500,z:500,yaw:1}
     await withBrowser(async(page,read,advance)=>{
       const s=await read()
       assert.match(s.note,bank?/最近的落脚点/:/草坡岔路口/)
@@ -190,7 +190,7 @@ try{
       assert.equal(expected.mode,'idle')
       await page.keyboard.press(bank?'3':'4')
       assert.equal((await advance(1220)).change.to,bank?'swim':'fly')
-    },{version:2,x:-700,z:10,travel:'fly',open:true,cards:[0,4,58,null,4],safe})
+    },{version:2,x:-1700,z:10,travel:'fly',open:true,cards:[0,4,58,null,4],safe})
     await withBrowser(continueGame)
   }
 
@@ -203,7 +203,7 @@ try{
       assert.equal(s.player.yaw,1.25)
       assert.equal(s.travel,'walk')
       assert.equal(s.openness,0)
-      assert.ok((await page.textContent('#summary')).includes(cards.length+'/12'))
+      assert.ok((await page.textContent('#summary')).includes(cards.length+'/20'))
       await page.locator('#continue').evaluate(b=>b.click())
       await page.keyboard.press('4')
       assert.equal((await advance(2500)).travel,'fly')

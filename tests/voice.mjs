@@ -91,7 +91,7 @@ async function suite(lang){
     await press('Shift')
     if(data){
       assert.equal((await state()).player.x,data.x)
-      await click('continue')
+      await p.mouse.click(...await p.locator('#continue').boundingBox().then(b=>[b.x+b.width/2,b.y+b.height/2]))
     }
   }
   const pass=id=>console.log(lang,id,'PASS')
@@ -180,11 +180,11 @@ async function suite(lang){
   await tick(850)
   assert.equal((await state()).note,'')
   assert.equal((await state()).mode,'viewing')
-  await seed({...spot,cards:Array.from({length:11},(_,i)=>i+1)})
+  await seed({...spot,cards:Array.from({length:19},(_,i)=>i+1)})
   await press('Space');await tick(3100)
-  await switchDuring('十二处风景，都带回家啦')
+  await switchDuring('二十处风景，都带回家啦')
   await tick(2550)
-  assert.equal((await state()).cards.length,12)
+  assert.equal((await state()).cards.length,20)
   assert.equal((await state()).note,'')
   pass('I03');pass('I05')
   await seed(spot);await hear('继续上次的旅行吧')
@@ -203,7 +203,7 @@ async function suite(lang){
   await action('Space','阳台收好啦')
   await p.waitForFunction(()=>audible(true)&&audible(false),null,{polling:20,timeout:4000})
   pass('I06')
-  const apples={...trip,harvest:{fruit:[{x:-5,z:32,kind:3},{x:5,z:32,kind:3}],counts:[0,0,0,0]}}
+  const apples={...trip,z:-52,harvest:{fruit:[{x:-5,z:-52,kind:3},{x:5,z:-52,kind:3}],counts:[0,0,0,0]}}
   const apple=lang==='zh'?'苹果':'Apple'
   await seed(apples)
   for(const count of [1,2]){

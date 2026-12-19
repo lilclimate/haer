@@ -18,7 +18,7 @@ export async function verifyTravel({page,seed,advance,state,click,snap,go}){
       selected:document.querySelector('#travel [aria-pressed=true]').id,
       pins:[...document.querySelectorAll('#discoveries [data-spot]')].map(p=>Number(p.dataset.spot))
     }))
-    assert.equal(hud.arrow,`translate(${player.x} ${player.z}) rotate(${-player.yaw*180/Math.PI})`)
+    assert.equal(hud.arrow,`translate(${player.x} ${player.z}) rotate(${-player.yaw*180/Math.PI}) scale(1.9)`)
     assert.equal(hud.mode,travel)
     assert.equal(hud.selected,travel)
     assert.deepEqual(hud.pins,cards)

@@ -135,7 +135,7 @@ export class Journey {
     if(trip==='error'){this.entry='error';return}
     this.entry=trip?'resume':'play'
     if(trip){
-      this.needsHarvestSave=trip.harvest?.wildlife?.length!==this.harvest.wildlife.length
+      this.needsHarvestSave=JSON.stringify(trip.harvest)!==JSON.stringify(this.harvest)
       this.x=trip.x;this.z=trip.z;this.yaw=trip.yaw
       this.safe=trip.safe;this.travel=trip.travel;this.help=trip.help
       this.cards=trip.cards
@@ -196,7 +196,7 @@ export class Journey {
     this.halt();this.ignoreHeld();this.album=true;this.detail=-1;this.cue('page',-1)
   }
   turnPage(page:number){
-    if(!this.album||this.detail!==-1||page===this.albumPage||!(page===1||page===2))return
+    if(!this.album||this.detail!==-1||page===this.albumPage||!(Number.isInteger(page)&&page>=1&&page<=4))return
     this.albumPage=page;this.cue('page',-1)
   }
   back(){
@@ -367,9 +367,9 @@ export class Journey {
         this.save()
         if(id>=0)this.cue('spot',id)
         if(earned){
-          this.newCard=id;this.cardTime=this.time;this.albumPage=id<6?1:2
+          this.newCard=id;this.cardTime=this.time;this.albumPage=id<6?1:id<12?2:id<16?3:4
           this.cue('card',id)
-          if(this.cards.size===spots.length){this.cue('all',id);this.notify('十二处风景，都带回家啦',3.6)}
+          if(this.cards.size===spots.length){this.cue('all',id);this.notify('二十处风景，都带回家啦',3.6)}
         }
       }
       return

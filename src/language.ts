@@ -73,7 +73,7 @@ export const english={
   '选起飞，飞到对面吧':'Choose Take off to fly across.',
   '先在岸边的沙滩选游泳吧':'Choose Swim on the sandy shore.',
   '靠近山壁或粗柱后选攀爬吧':'Choose Climb beside a mountain or a wide pillar.',
-  '十二处风景，都带回家啦':'You’ve collected all 12 postcards!',
+  '二十处风景，都带回家啦':'You’ve collected all 20 postcards!',
   '东山脚':'East Foothills','西山脚':'West Foothills','山顶':'Summit',
   '月牙湖缓岸':'Crescent Lake Shore','月牙湖入水处':'Crescent Lake Entry',
   '码头缓岸':'Pier Shore','码头入水处':'Pier Water Entry','湖心':'Lake Center','雪山脚':'Snowy Foothills',
@@ -81,6 +81,9 @@ export const english={
   '海岛沙滩':'Island Beach','海岛入水处':'Island Water Entry','峡谷起飞点':'Canyon Launch Point',
   '青青草坡':'Green Hills','蓝色湖畔':'Blue Lakeside','神秘森林':'Mystic Forest',
   '北方雪山':'Snowy North','东南海岸':'Southeast Coast','西部峡谷':'Western Canyon',
+  '西南沙漠绿洲':'Desert Oasis','东北火山温泉':'Volcanic Springs','南部热带雨林与珊瑚群岛':'Rainforest & Coral Isles','极北冰原':'Polar Icefield',
+  '绿洲泉眼':'Oasis Spring','鸣沙丘':'Singing Dune','雾中温泉':'Misty Springs','火山口观景台':'Crater Lookout',
+  '林中瀑布':'Forest Falls','海龟环礁':'Turtle Atoll','蓝冰洞':'Blue Ice Cave','冰山之巅':'Iceberg Summit',
   '风车山丘':'Windmill Hill','彩色花田':'Rainbow Fields','月牙湖':'Crescent Lake','白石码头':'White Stone Pier',
   '巨树花园':'Giant Tree Garden','萤火虫谷':'Firefly Valley','雪松小屋':'Cedar Cabin','冰晶雪峰':'Crystal Peak',
   '海边灯塔':'Coastal Lighthouse','贝壳海岛':'Seashell Island','回声山谷':'Echo Valley','云端高台':'Cloud Terrace'

@@ -16,8 +16,8 @@ for(const lang of ['zh','en']){
     window.requestAnimationFrame=()=>0
     if(!localStorage['haer.travel.v1']||sessionStorage.reset){
       delete sessionStorage.reset
-      localStorage['haer.travel.v1']=JSON.stringify({version:2,energy:72,x:0,z:32,cards:[],travel:'walk',moved:true,
-        harvest:{fruit:[{x:-5,z:32,kind:3},{x:5,z:32,kind:3}],counts:[0,0,0,0]}})
+      localStorage['haer.travel.v1']=JSON.stringify({version:2,energy:72,x:0,z:-52,cards:[],travel:'walk',moved:true,
+        harvest:{fruit:[{x:-5,z:-52,kind:3},{x:5,z:-52,kind:3}],counts:[0,0,0,0]}})
     }
     if(sessionStorage.wildlifeTrip){
       localStorage['haer.travel.v1']=sessionStorage.wildlifeTrip
@@ -74,9 +74,9 @@ for(const lang of ['zh','en']){
   const clips=JSON.parse(readFileSync('src/voices.json'))
   await p.goto(file)
   for(const [travel,kind,key,english] of [['swim',4,'小丑鱼','Clownfish'],['fly',16,'麻雀','Sparrow']]){
-    const wildlife=[{kind,x:323,z:195}]
+    const wildlife=[{kind,x:3,z:kind===4?600:32}]
     await p.evaluate(trip=>sessionStorage.wildlifeTrip=JSON.stringify(trip),
-      {version:2,x:320,z:195,travel,energy:54,cards:[],moved:true,harvest:{wildlife}})
+      {version:2,x:0,z:kind===4?600:32,travel,energy:54,cards:[],moved:true,harvest:{wildlife}})
     await p.reload();await p.keyboard.press('Shift');await click('continue')
     assert.equal((await read()).nearby?.kind,kind)
     await pick();await state('listen')
@@ -92,9 +92,9 @@ for(const lang of ['zh','en']){
   }
   // Muting suppresses the exercise. Changing language during a name
   // starts one exercise in the new language; skipping gives no reward.
-  const animals=[{kind:4,x:315.8,z:195},{kind:5,x:324,z:195}]
+  const animals=[{kind:4,x:-4.2,z:600},{kind:5,x:4,z:600}]
   await p.evaluate(wildlife=>sessionStorage.wildlifeTrip=JSON.stringify({
-    version:2,x:320,z:195,travel:'swim',moved:true,cards:[],energy:54,harvest:{wildlife}
+    version:2,x:0,z:600,travel:'swim',moved:true,cards:[],energy:54,harvest:{wildlife}
   }),animals)
   await p.reload();await p.keyboard.press('Shift');await click('continue')
   await click('sound')
@@ -167,7 +167,7 @@ for(const lang of ['zh','en']){
   await pick();await state('listen');await submit(4);await state('retry');await click('skip')
   await closed();await stopped()
   await p.keyboard.down('ArrowUp');await tick();await p.keyboard.up('ArrowUp')
-  assert.notEqual((await read()).player.z,32)
+  assert.notEqual((await read()).player.z,-52)
   await p.reload();await click('continue');await closed()
   assert.equal((await read()).counts[3],1)
   console.log('L04 OK')

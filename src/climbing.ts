@@ -3,6 +3,9 @@ import type {Point} from './places'
 import {smooth} from './places'
 
 export const hills=[
+  {x:780,z:-490,r:39,h:36},
+  {x:-110,z:350,r:28,h:23},
+  {x:-175,z:-350,r:33,h:27},
   {x:-147,z:-179,r:20,h:19},
   {x:92,z:-189,r:21,h:21},
   {x:148,z:3,r:18,h:14},
@@ -31,12 +34,12 @@ export const high=(p:Column)=>p.kind==='support'?p.h-7:p.h
 // faces so long route checks do not scan the entire canyon on every step.
 export const stacks:Column[]=[]
 const cells=new Map<number,Column[]>()
-const cell=(x:number,z:number)=>Math.floor(x/16)+Math.floor(z/16)*128
+const cell=(x:number,z:number)=>Math.floor(x/16)+Math.floor(z/16)*256
 export function addStack(p:Column){
   stacks.push(p)
   const key=cell(p.x,p.z)
   for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){
-    const k=key+i+128*j
+    const k=key+i+256*j
     if(!cells.has(k))cells.set(k,[])
     cells.get(k)!.push(p)
   }

@@ -13,8 +13,8 @@ try{
       inputs.push(input.getAudioTracks()[0])
       return input
     }
-    localStorage['haer.travel.v1']=JSON.stringify({version:2,x:0,z:32,cards:[],travel:'walk',moved:true,
-      harvest:{fruit:[{x:-5,z:32,kind:3},{x:5,z:32,kind:3}],counts:[0,0,0,0]}})
+    localStorage['haer.travel.v1']=JSON.stringify({version:2,x:0,z:-52,cards:[],travel:'walk',moved:true,
+      harvest:{fruit:[{x:-5,z:-52,kind:3},{x:5,z:-52,kind:3}],counts:[0,0,0,0]}})
   })
   await p.goto(new URL('../哈儿的移动城堡.html',import.meta.url).href)
   await p.keyboard.press('Shift')

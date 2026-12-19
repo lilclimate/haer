@@ -7,12 +7,12 @@ import { build } from 'esbuild'
 const {outputFiles:[bundle]} = await build({
   stdin:{resolveDir:process.cwd(),contents:`
     export {Journey} from './src/game'
-    export {start, spots, saveKey} from './src/places'
+    export {regionAt,start, spots, saveKey} from './src/places'
     export {canStand,canTravel,surface,landingAt,flightHeight,heightAt,climbBases,summit,snowBase,beaches,MAIN_ROAD,NORTH_ROAD} from './src/world'
   `},
   platform:'node',format:'esm',bundle:true,write:false
 })
-const {Journey,start,spots,saveKey,canStand,canTravel,surface,landingAt,flightHeight,heightAt,climbBases,summit,snowBase,beaches,MAIN_ROAD,NORTH_ROAD} = await import(
+const {Journey,regionAt,start,spots,saveKey,canStand,canTravel,surface,landingAt,flightHeight,heightAt,climbBases,summit,snowBase,beaches,MAIN_ROAD,NORTH_ROAD} = await import(
   'data:text/javascript;base64,'+Buffer.from(bundle.contents).toString('base64')
 )
 const original=Object.getOwnPropertyDescriptor(globalThis,'localStorage')
@@ -214,8 +214,8 @@ test('B01–B02 变形不排队，不移动，不自动恢复路线，方向键�
   assert.ok(game.z<pos.z)
   assert.equal(game.x,pos.x)
 })
-test('B03 十二处提示刚消失时均不触发，刚进入范围就能触发',()=>{
-  assert.equal(spots.length,12)
+test('B03 二十处提示刚消失时均不触发，刚进入范围就能触发',()=>{
+  assert.equal(spots.length,20)
   for(const [id,spot] of spots.entries()){
     let edge
     for(let i=0;i<24;i++){
@@ -306,16 +306,16 @@ test('C02 展开中断不发卡，阳台就位即使立刻关游戏也保存新�
   assert.equal(resumed.yaw,1.25)
   assert.equal(resumed.destination,undefined)
 })
-test('C03 十二张齐全仅庆祝一次，放大后保留所在页，重进仍能重复观景',()=>{
+test('C03 二十张齐全仅庆祝一次，放大后保留所在页，重进仍能重复观景',()=>{
   let cards=[]
   for(const [id,spot] of spots.entries()){
     const game=at(spot,cards,{version:2}),cues=track(game)
     toggle(game)
     assert.equal(game.cards.size,id+1)
     assert.deepEqual(cues('card'),[id])
-    assert.deepEqual(cues('all'),id===11?[11]:[])
+    assert.deepEqual(cues('all'),id===19?[19]:[])
     game.openAlbum()
-    assert.equal(game.albumPage,id<6?1:2)
+    assert.equal(game.albumPage,id<6?1:id<12?2:id<16?3:4)
     game.back()
     toggle(game)
     cards=[...game.cards]
@@ -328,8 +328,8 @@ test('C03 十二张齐全仅庆祝一次，放大后保留所在页，重进仍�
   assert.equal(again.albumPage,1)
   again.back()
   toggle(again)
-  assert.equal(again.cards.size,12)
-  assert.deepEqual(replay('spot'),[11])
+  assert.equal(again.cards.size,20)
+  assert.deepEqual(replay('spot'),[19])
   assert.deepEqual(replay('all'),[])
   assert.deepEqual(replay('card'),[])
 })
@@ -553,7 +553,7 @@ test('C11 只读损坏档，临时游玩不覆盖，重试可继续，异常中�
     assert.equal(saved,bad)
   }
   assert.equal(writes,0)
-  saved=JSON.stringify({...start,version:2,yaw:'bad',travel:'?',cards:[0,10,10,12,null]})
+  saved=JSON.stringify({...start,version:2,yaw:'bad',travel:'?',cards:[0,10,10,20,null]})
   failRead=true
   const game=new Journey()
   assert.equal(game.entry,'error')
@@ -571,9 +571,9 @@ test('C11 只读损坏档，临时游玩不覆盖，重试可继续，异常中�
   assert.deepEqual(interrupted.pos,snapshot)
   assert.deepEqual([...interrupted.cards],[0,10])
 })
-test('C12 先保存第十二张和展开姿态，再飞卡与庆祝，续玩时没有重播',()=>{
+test('C12 先保存第二十张和展开姿态，再飞卡与庆祝，续玩时没有重播',()=>{
   const full=spots.map((_,i)=>i)
-  const game=at(spots[11],full.slice(0,11),{version:2})
+  const game=at(spots[19],full.slice(0,19),{version:2})
   const cues=[]
   game.cue=(name)=>{
     if(name==='all'||name==='card'){
@@ -584,26 +584,26 @@ test('C12 先保存第十二张和展开姿态，再飞卡与庆祝，续玩时�
   }
   toggle(game)
   assert.deepEqual(cues,['card','all'])
-  assert.equal(game.message,'十二处风景，都带回家啦')
+  assert.equal(game.message,'二十处风景，都带回家啦')
   assert.equal(game.cardTime,game.time)
-  const again=checkRestore(spots[11],game.yaw,full,'walk',true)
+  const again=checkRestore(spots[19],game.yaw,full,'walk',true)
   assert.equal(again.newCard,-1)
   assert.equal(again.message,'')
   const replay=track(again)
   toggle(again);toggle(again)
   assert.deepEqual(replay('card'),[])
   assert.deepEqual(replay('all'),[])
-  assert.equal(again.active,11)
+  assert.equal(again.active,19)
 })
 test('C05、C12 最后一张写入失败时先标记待重试，恢复写入后不重复庆祝',()=>{
   const full=spots.map((_,i)=>i)
-  const game=at(spots[11],full.slice(0,11),{version:2})
+  const game=at(spots[19],full.slice(0,19),{version:2})
   const events=[]
   game.cue=name=>{
     if(name==='card'||name==='all'){
       assert.equal(game.failed,true)
-      assert.equal(game.cards.size,12)
-      assert.equal(JSON.parse(saved).cards.length,11)
+      assert.equal(game.cards.size,20)
+      assert.equal(JSON.parse(saved).cards.length,19)
       events.push(name)
     }
   }
@@ -613,7 +613,7 @@ test('C05、C12 最后一张写入失败时先标记待重试，恢复写入后�
   advance(game,3.1)
   assert.equal(game.failed,false)
   assert.deepEqual(events,['card','all'])
-  const restored=checkRestore(spots[11],game.yaw,full,'walk',true)
+  const restored=checkRestore(spots[19],game.yaw,full,'walk',true)
   assert.equal(restored.newCard,-1)
   assert.equal(restored.message,'')
 })
@@ -781,8 +781,8 @@ test('J01–J04 only reachable walking targets can be picked; input never queues
   const g=new Journey()
   const fruit=g.harvest.fruit
   assert.ok(fruit.every(p=>canStand(p.x,p.z)&&surface('walk',p.x,p.z)==='mainland'))
-  assert.equal(new Set(fruit.map(p=>p.kind)).size,4)
-  assert.deepEqual(g.harvest.counts,Array(28).fill(0))
+  assert.equal(new Set(fruit.map(p=>p.kind)).size,20)
+  assert.deepEqual(g.harvest.counts,Array(64).fill(0))
   // Isolate fruit reachability from randomly placed birds above the start.
   g.harvest.wildlife=[]
   for(const mode of ['fly','climb','swim']){
@@ -813,16 +813,16 @@ test('J05–J07 legacy upgrade, interrupted pick, atomic replacement and reload'
   let g=at(start,[1,3])
   assert.ok(g.needsHarvestSave)
   const p=g.nearby
-  p.kind=3;g.harvest.counts[3]=2
+  g.harvest.counts[p.kind]=2
   const before=g.harvest
   g.pickFruit();advance(g,1);g.save()
   g=resume()
   assert.deepEqual(g.harvest,before)
   assert.deepEqual([...g.cards],[1,3])
   g.pickFruit();g.tick(1.999)
-  assert.equal(g.harvest.counts[3],2)
+  assert.equal(g.harvest.counts[p.kind],2)
   g.tick(.001)
-  assert.equal(g.harvest.counts[3],3)
+  assert.equal(g.harvest.counts[p.kind],3)
   assert.equal(g.harvest.fruit.length,before.fruit.length)
   assert.ok(g.harvest.fruit.every(q=>q.x!==p.x||q.z!==p.z))
   assert.deepEqual(resume().harvest,g.harvest)
@@ -1053,15 +1053,19 @@ test('L19-L20 repeat reward uses full capacity and preserves boost state',()=>{
   }
 })
 
-test('M01–M04 all 24 species are reachable, captured once and replaced in their habitat',()=>{
+test('M01–M04 all 44 species are reachable, captured once and replaced in their habitat',()=>{
   const g=new Journey()
   const all=g.harvest.wildlife
-  assert.equal(new Set(all.map(p=>p.kind)).size,24)
+  assert.equal(new Set(all.map(p=>p.kind)).size,44)
   const fruits=g.harvest.fruit
-  for(let kind=4;kind<28;kind++){
+  for(const kind of new Set(all.map(p=>p.kind))){
+    const areas=[8,8,8,8,4,4,4,4,4,4,4,4,0,4,8,2,2,1,0,6,2,2,1,8,
+      8,8,8,8,9,9,9,9,3,3,4,5,5,6,7,7,8,8,9,9]
+    const expected=areas[kind<28?kind-4:kind-20]
+    assert.ok(all.filter(p=>p.kind===kind).every(p=>regionAt(p.x,p.z)===expected))
     const target=g.harvest.wildlife.find(p=>p.kind===kind)
     const index=g.harvest.wildlife.indexOf(target)
-    const mode=kind<16?'swim':'fly'
+    const mode=kind<16||kind>=44&&kind<52?'swim':'fly'
     assert.ok(canTravel(mode,target.x,target.z))
     g.x=target.x;g.z=target.z
     g.travel=mode
@@ -1077,6 +1081,7 @@ test('M01–M04 all 24 species are reachable, captured once and replaced in thei
     assert.equal(g.harvest.counts[kind],1)
     const next=g.harvest.wildlife[index]
     assert.equal(next.kind,kind)
+    assert.equal(regionAt(next.x,next.z),expected)
     assert.ok(canTravel(mode,next.x,next.z))
     assert.ok(Math.hypot(next.x-target.x,next.z-target.z)>8)
     assert.equal(g.harvest.wildlife.length,all.length)
@@ -1092,8 +1097,8 @@ test('M02, M07–M08 sea only, separate flight layer, legacy inventory and inter
   const lake=at(beaches[0].water,[],{version:2,travel:'swim',harvest:{wildlife:[{kind:4,...beaches[0].water}]}})
   assert.equal(lake.nearby,undefined)
   assert.ok(lake.harvest.wildlife.filter(p=>p.kind<16).every(p=>p.z>100))
-  const fish={kind:4,x:324,z:195},bird={kind:16,x:320,z:195}
-  g.harvest.wildlife=[fish,bird,...g.harvest.wildlife.filter(p=>p.kind!==4&&p.kind!==16&&Math.hypot(p.x-320,p.z-195)>14)]
+  const fish={kind:8,x:324,z:195},bird={kind:17,x:320,z:195}
+  g.harvest.wildlife=[fish,bird,...g.harvest.wildlife.filter(p=>p.kind!==8&&p.kind!==17&&Math.hypot(p.x-320,p.z-195)>14)]
   assert.equal(g.nearby,fish)
   g.travel='fly';assert.equal(g.nearby,bird)
   g.travel='climb';assert.equal(g.nearby,undefined)
@@ -1101,10 +1106,47 @@ test('M02, M07–M08 sea only, separate flight layer, legacy inventory and inter
   const loaded=resume()
   assert.deepEqual(loaded.nearby,fish)
   assert.equal(loaded.picking,undefined)
-  assert.equal(loaded.harvest.counts[4],0)
+  assert.equal(loaded.harvest.counts[8],0)
   assert.ok(loaded.cards.has(1))
   loaded.pickFruit();advance(loaded,2)
   const after=resume()
-  assert.equal(after.harvest.counts[4],1)
+  assert.equal(after.harvest.counts[8],1)
   assert.deepEqual(after.harvest,loaded.harvest)
+})
+
+test('N06 每区两种水果，采集不改变各区物产数量',()=>{
+  const groups=['西瓜 草莓','葡萄 梨','苹果 樱桃','蓝莓 蔓越莓','椰子 菠萝','无花果 石榴','椰枣 哈密瓜','火龙果 柿子','香蕉 芒果','云莓 越橘']
+  const g=new Journey()
+  const expected=[0,0,1,2,1,2,3,3,4,4,5,5,6,6,7,7,8,8,9,9]
+  const before=g.harvest.fruit.slice()
+  for(const kind of new Set(before.map(p=>p.kind))){
+    const i=before.findIndex(p=>p.kind===kind),p=before[i]
+    const zone=expected[kind<4?kind:kind-24]
+    assert.equal(regionAt(p.x,p.z),zone)
+    g.x=p.x;g.z=p.z
+    g.pickFruit();advance(g,2)
+    assert.ok(groups[zone].split(' ').includes(g.message))
+    const q=g.harvest.fruit[i]
+    assert.equal(regionAt(q.x,q.z),zone)
+    assert.ok(q.x!==p.x||q.z!==p.z)
+  }
+  assert.equal(g.harvest.fruit.length,before.length)
+  assert.deepEqual(resume().harvest,g.harvest)
+})
+
+test('N08 完整旧档迁移，保留 240 个旧水果、包裹、坐标与 12 张卡，重开不重复迁移',()=>{
+  const cards=Array.from({length:12},(_,i)=>i)
+  const old={counts:[0,0,0,5,7],fruit:Array.from({length:240},(_,i)=>({kind:i%4,x:-40,z:-171})),wildlife:[{kind:4,x:320,z:195}]}
+  const g=at(start,cards,{version:2,travel:'walk',energy:77,harvest:old})
+  assert.equal(g.harvest.fruit.filter(p=>p.kind<4).length,240)
+  assert.ok(g.harvest.fruit.filter(p=>p.kind===0).every(p=>regionAt(p.x,p.z)===0))
+  assert.ok(g.harvest.wildlife.filter(p=>p.kind===4).every(p=>regionAt(p.x,p.z)===8))
+  assert.deepEqual(g.harvest.counts.slice(0,5),old.counts)
+  assert.deepEqual([...g.cards],cards)
+  assert.deepEqual(g.pos,start)
+  assert.equal(g.energy,77)
+  g.save()
+  const again=resume()
+  assert.deepEqual(again.harvest,g.harvest)
+  assert.equal(again.needsHarvestSave,false)
 })

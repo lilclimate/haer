@@ -12,7 +12,7 @@ const {outputFiles:[file]}=await build({
   `},platform:'node',format:'esm',bundle:true,write:false
 })
 const {surface,hills,columns,stacks,grippable,footRadius,polar,bounds,beaches,spots,areas,start,regions,snowBase,takeoff,canTravel,
-  heightAt,landingAt,flightHeight,route,clear,MAIN_ROAD,CROSS_ROAD,paths,Journey}=await import(
+  heightAt,landingAt,flightHeight,route,clear,MAIN_ROAD,CROSS_ROAD,paths,highways,SNOW_ROAD,Journey}=await import(
   'data:text/javascript;base64,'+Buffer.from(file.contents).toString('base64'))
 Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{getItem:()=>null,setItem(){}}})
 
@@ -53,7 +53,7 @@ function walkTime(road){
 
 test('G01 飞行范围、东西路标与旧主路实际步行时长',()=>{
   const {minX,maxX,minZ,maxZ}=bounds
-  assert.ok(Math.abs((maxX-minX)*(maxZ-minZ)-391200)<1e-7)
+  assert.ok(Math.abs((maxX-minX)*(maxZ-minZ)-3912000)<1e-7)
   assert.deepEqual([(minX+maxX)/2,(minZ+maxZ)/2],[10,-13.5])
   for(const x of [minX,maxX])for(const z of [minZ,maxZ]){
     assert.ok(canTravel('fly',x,z))
@@ -67,7 +67,7 @@ test('G01 飞行范围、东西路标与旧主路实际步行时长',()=>{
 })
 test('G02 保留旧坐标、六区及出生点和九处步行景点的 90 条有向路线',()=>{
   assert.deepEqual([start,...spots.slice(0,6)].map(({x,z})=>[x,z]),[[0,32],[-5,21],[-94,20],[10,24],[105,20],[-39,-62],[63,-60]])
-  assert.equal(areas.length,6)
+  assert.equal(areas.length,10)
   for(const [i,{x,z}] of spots.entries()){
     const w=regions(x,z)
     assert.equal(w.indexOf(Math.max(...w)),Math.floor(i/2))
@@ -221,4 +221,38 @@ test('D08 原有峡谷红岩柱按粗细判断，从四面抓附或提示太细'
     assert.ok(g.baseY>3)
     go(g,base);change(g,'walk')
   }
+})
+
+test('N03–05 新景点、岸线与特殊地表',()=>{
+  for(const i of [12,13,14,16,18]){
+    assert.ok(route(start,spots[i]).length,spots[i].name)
+    observe(at(spots[i]),i)
+  }
+  for(const {land,water} of beaches.slice(4)){
+    const g=at(land)
+    change(g,'swim')
+    assert.deepEqual(g.pos,water)
+    change(g,'walk')
+  }
+  const volcano=at({x:780,z:-449})
+  change(volcano,'climb');go(volcano,spots[15]);observe(volcano,15)
+  assert.equal(volcano.landing,null)
+  const reef=at(beaches[4].land)
+  change(reef,'swim');go(reef,beaches[5].water);change(reef,'walk')
+  go(reef,spots[17]);observe(reef,17);assert.equal(reef.landing,null)
+  const ice=at({x:-320,z:-650})
+  change(ice,'fly');go(ice,spots[19]);change(ice,'fly','walk');observe(ice,19)
+  assert.ok(!canTravel('climb',-320,-750))
+  assert.ok(!canTravel('walk',820+6*Math.sin(-38),-380))
+  assert.ok(!canTravel('swim',-345,-700))
+  assert.ok(canTravel('walk',-380,-690))
+})
+
+test('G01 全图东西、南北主路计时',()=>{
+  const east=walkTime([highways[1][0],...CROSS_ROAD,...highways[2].slice(1)])
+  const south=walkTime([...highways[0],[-95,-248],...SNOW_ROAD.slice(0,6).reverse(),
+    [-39,-62],[-29,-36],[-20,-14],[-20,3],[-12,16],[-11,21],[-7.5,21.66],[-5,21],[-3,26],...highways[5],[0,438]])
+  console.log('全图横穿、纵贯（秒）',east,south)
+  assert.ok(east>=1140&&east<=1920)
+  assert.ok(south>=780&&south<=1320)
 })

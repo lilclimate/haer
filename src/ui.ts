@@ -1,5 +1,6 @@
 import {setupRepeat} from './repeat'
-import {icons as fruitIcons,names as fruitNames,fruitCount,birdStart,duration} from './fruit'
+import {groups as catalogue} from './groups'
+import {icons as fruitIcons,names as fruitNames,duration} from './fruit'
 import {chooseLanguage,language,t,type Copy} from './language'
 import {icon,icons,postcard,travelIcons} from './art'
 import {mapArt,updatePins} from './map'
@@ -164,10 +165,10 @@ export function createUI(host:HTMLElement,g:Journey,sound:Sound,render:()=>void)
     }
     if(g.bag&&bagLanguage!==language){
       bagLanguage=language
-      const groups=[['水果',0,fruitCount],['海鱼',fruitCount,birdStart],['小鸟',birdStart,fruitNames.length]] as const
+      const groups=[['水果',0,10],['海鱼',10,13],['小鸟',13,23]] as const
       const rows=groups.map(([title,start,end])=>{
-        const items=fruitNames.slice(start,end).map((name,j)=>{
-          const i=start+j,n=g.harvest.counts[i]
+        const items=catalogue.slice(start,end).flat().map(i=>{
+          const name=fruitNames[i],n=g.harvest.counts[i]
           return n?'<p>'+fruitIcons[i]+' '+t(name)+'<b>× '+n+'</b></p>':''
         }).join('')
         return items?'<h2>'+t(title)+'</h2>'+items:''
@@ -311,10 +312,11 @@ export function createUI(host:HTMLElement,g:Journey,sound:Sound,render:()=>void)
     if(current!==area||travel!==g.travel){
       area=current;travel=g.travel
       region.innerHTML=`${travelIcons[travel]}<span>${area}</span>`
+      region.classList.toggle('long',current.length>10)
       region.dataset.travel=travel
       el('minimap').setAttribute('aria-label',[t('旅行地图'),area,t(names[travel])].join(language==='zh'?'，':', '))
     }
-    const position=`translate(${g.x} ${g.z}) rotate(${-g.yaw*180/Math.PI})`
+    const position=`translate(${g.x} ${g.z}) rotate(${-g.yaw*180/Math.PI}) scale(1.9)`
     if(lastArrow!==position||total!==g.cards.size){
       lastArrow=position;arrow.setAttribute('transform',position)
       updatePins(discoveries,g.cards,g.x,g.z)
@@ -364,15 +366,15 @@ export function createUI(host:HTMLElement,g:Journey,sound:Sound,render:()=>void)
     detail=g.detail;page=g.albumPage
     journal.classList.toggle('detail',detail>=0)
     if(detail>=0){pages.innerHTML=postcard(detail);return}
-    const start=(page-1)*3
+    const start=[0,3,6,8][page-1]
     pages.innerHTML=`<header>${icons.leaf}<h1>${t('旅行相册')}</h1>${icons.leaf}</header>
-      <div id="spread">${areas.slice(start,start+3).map((name,i)=>`<div class="chapter"><h2>${t(name)}</h2>
+      <div id="spread">${areas.slice(start,start+(page<3?3:2)).map((name,i)=>`<div class="chapter"><h2>${t(name)}</h2>
       ${[0,1].map(j=>(start+i)*2+j).map(n=>g.cards.has(n)?`<button class="card" data-id="${n}">${postcard(n)}</button>`:`<div class="empty" aria-label="${t('未发现')}">${icons.leaf}</div>`).join('')}</div>`).join('')}</div>
       <footer>✦ &nbsp; ${total} / ${spots.length} &nbsp; ✦
         <nav aria-label="${t('相册翻页')}">
           <button class="paper round" id="prev" aria-label="${t('上一页')}" ${page===1?'disabled':''}>${icons.prev}</button>
-          <span id="page">${page} / 2</span>
-          <button class="paper round" id="next" aria-label="${t('下一页')}" ${page===2?'disabled':''}>${icons.prev}</button>
+          <span id="page">${page} / 4</span>
+          <button class="paper round" id="next" aria-label="${t('下一页')}" ${page===4?'disabled':''}>${icons.prev}</button>
         </nav>
       </footer>`
     btn('prev').onclick=()=>{g.turnPage(page-1);update()}

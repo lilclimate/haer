@@ -2,7 +2,7 @@ import {Voice} from './voice'
 import type {Cue, Journey} from './game'
 import {regions} from './places'
 
-// A continuous score. Phrases share one playhead across all six landscapes.
+// A continuous score. Phrases share one playhead across all ten landscapes.
 const melody=[76,79,83,0,81,79,76,0,74,76,79,0,71,0,0,0,
   72,76,79,83,86,83,79,0,81,79,74,76,0,0,0,0,
   79,83,86,0,88,86,83,0,81,78,76,0,74,0,0,0,
@@ -10,6 +10,12 @@ const melody=[76,79,83,0,81,79,76,0,74,76,79,0,71,0,0,0,
 const bass=[48,43,45,40,48,47,43,50]
 const hz=(note:number)=>440*2**((note-69)/12)
 
+// Fundamental, decay and partials. Percussion follows the same pitch contour.
+const instruments=[
+  [1,1.8,.10,.035], [1,2.7,.35,.19], [.5,1.9,.02,.52], [.5,2.5,.35,.24],
+  [1,1.7,.4,.2], [1,1.5,.23,.47], [.25,.47,.15,.06], [.25,2.1,.42,.16],
+  [1,.76,.08,.03], [2,2.7,.26,.12]
+]
 export class Sound {
   ctx?:AudioContext
   voice=new Voice()
@@ -37,7 +43,7 @@ export class Sound {
       this.buffer=c.createBuffer(1,c.sampleRate*3,c.sampleRate)
       const a=this.buffer.getChannelData(0)
       for(let i=0;i<a.length;i++)a[i]=Math.random()*2-1
-      for(const [i,freq] of [460,1600,3350,115,740,910,240].entries()){
+      for(const [i,freq] of [460,1600,3350,115,740,910,240,2300,94,4100,510].entries()){
         const filter=c.createBiquadFilter(),g=c.createGain(),source=c.createBufferSource()
         source.buffer=this.buffer;source.loop=true;source.playbackRate.value=.77+i*.23
         filter.type='bandpass';filter.frequency.value=freq;filter.Q.value=i===3?6:.65
@@ -150,23 +156,40 @@ export class Sound {
     this.blades.frequency.setTargetAtTime(2+12*spin,t,.045)
     this.motor.frequency.setTargetAtTime(47+57*spin,t,.045)
     this.rotor.gain.setTargetAtTime(spin*(g.mode==='walking'?.29:.21),t,.075)
-    const [meadow,lake,forest,snow,sea,canyon]=regions(g.x,g.z)
+    const weights=regions(g.x,g.z)
+    const [meadow,lake,forest,snow,sea,canyon,sand,volcano,rain,ice]=weights
     this.snow=snow
     const vols=[meadow*(.078+.025*Math.sin(s)),lake*(.082+.043*Math.sin(1.8*s)),forest*(.034+.016*Math.cos(s)),.04,
       snow*(.06+.029*Math.sin(.53*s)),sea*(.056+.166*(.5+.5*Math.sin(1.26*s))**3),
-      canyon*(.18+.073*Math.sin(.9*s)*Math.cos(.31*s))]
+      canyon*(.18+.073*Math.sin(.9*s)*Math.cos(.31*s)),sand*(.07+.045*Math.sin(1.5*s)),
+      volcano*.29,rain*(.07+.04*Math.sin(.21*s)),ice*(.14+.052*Math.sin(.72*s))]
     this.beds.forEach((b,i)=>b.gain.setTargetAtTime(vols[i],t,.25))
     if(s>=this.next){
       const i=this.beat%melody.length,n=melody[i]
       if(n){
-        this.tone(hz(n),1.86,.078,0,hz(n),'sine',true)
-        this.tone(hz(n)*2,.86,.012,0,hz(n)*2,'sine',true)
+        weights.forEach((w,j)=>{
+          if(w<.01)return
+          const [scale,len,second,third]=instruments[j],f=hz(n)*scale
+          const play=(freq:number,d:number,gain:number,end=freq)=>this.tone(freq,d,w*gain,0,end,'sine',true)
+          play(f,len,.074)
+          play(f*2,len*.65,.074*second)
+          play(f*3,len*.52,.074*third)
+          if(j===4||j===5)play(f*1.009,len,.023)
+          if(j===6||j===7)play(f*1.5,.33,.12,f*.46)
+          if(j===8||j===9)play(f*4.02,.43,.025)
+        })
         if(i%4===0)this.tone(hz(bass[i>>3]+(i%8?7:0)),3.8,.066,0,undefined,'triangle',true)
       }
       this.next=s+(i%16===15?3.3:.53);this.beat++
     }
     if(s>this.chirp){
-      this.chirp=s+4+Math.random()*6
+      this.chirp=s+2+Math.random()*3
+      if(volcano>.05)for(let j=0;j<4;j++)this.tone(290+80*j,.17,.047*volcano,.17*j,770)
+      if(ice>.05){this.air(3400,.12,.18*ice);this.tone(1190,.27,.034*ice,0,420)}
+      if(rain+lake>.05)for(let j=0;j<2;j++)this.tone(365,.24,.05*(rain+lake),j*.25,190,'triangle')
+      if(sea>.05)this.tone(1280,.52,.044*sea,0,670)
+      if(canyon>.05)for(let j=0;j<3;j++)this.tone(432,.57,.035*canyon/(j+1),j*.44,360)
+      if(meadow+rain>.05)for(let j=0;j<5;j++)this.tone(3200,.08,.01*(meadow+rain),j*.11,3900)
       if(forest+meadow>.4){
         const f=1480+Math.random()*700
         this.tone(f,.23,.034,0,f*1.55);this.tone(f*1.5,.29,.025,.18,f*1.14)
@@ -195,6 +218,9 @@ export class Sound {
         case 7:this.tone(hz([79,83,86,88,91][Math.floor(u*2.1)%5]),2.3,.054);break
         case 8:this.air(1480,.38,.19);this.tone(1090,.28,.04,.08,670);break
         case 9:this.tone(680,.12,.053,0,1150);this.air(2600,.12,.085,.17);break
+        case 13:this.tone(112,1.8,.12,0,88);break
+        case 16:this.tone(510,.21,.065,0,270,'triangle');break
+        case 19:this.air(1550,.87,.21);break
         case 11:this.tone(hz([67,71,74,79][Math.floor(u*1.7)%4]),2.9,.047);break
         default:this.tone(hz([76,79,83,86,91,88][Math.floor(u*1.86)%6]),1.6,.052)
       }
