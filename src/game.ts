@@ -220,6 +220,19 @@ export class Journey {
     }
     if(this.mode==='walking'||saveAtRest){this.mode='idle';this.save()}
   }
+  get canReturn(){return !this.waiting&&!this.paused}
+  returnToStart(){
+    if(!this.canReturn)return
+    this.ignoreHeld()
+    this.path=[];this.invalid=null;this.change=null
+    this.jumping=0;this.picking=undefined;this.byBank=false
+    this.mode='idle';this.travel='walk';this.boosting=false
+    this.openness=0;this.elapsed=0;this.locked=-1
+    this.newCard=-1;this.messageUntil=0;this.stoppedAt=-Infinity
+    this.x=start.x;this.z=start.z;this.yaw=0
+    // Snapshot the settled walking pose and its safe footing together.
+    this.save()
+  }
   openAlbum(){
     if(this.waiting||this.busy||this.paused)return
     this.halt();this.ignoreHeld();this.album=true;this.detail=-1;this.cue('page',-1)

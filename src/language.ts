@@ -49,7 +49,7 @@ export const english={
   '':'',
   '哈儿的移动城堡':"Haer's Moving Castle",
   '城堡暂时无法出发。请用支持 WebGL 2 的电脑浏览器打开，并开启硬件加速。':'The castle can’t start. Use a desktop browser with WebGL 2 and turn on hardware acceleration.',
-  '设置':'Settings','语言':'Language','关闭设置':'Close settings',
+  '设置':'Settings','回到中心点':'Return to Start','语言':'Language','关闭设置':'Close settings',
   '静音':'Mute','打开声音':'Unmute','旅行地图':'Travel map','旅行相册':'Travel album',
   '返回':'Back','未发现':'Undiscovered','相册翻页':'Album pages','上一页':'Previous page','下一页':'Next page',
   '方向键移动':'Move with arrow keys','点击目的地':'Click a destination','移动方式':'Travel mode',

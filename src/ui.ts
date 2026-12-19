@@ -104,7 +104,8 @@ export function createUI(host:HTMLElement,g:Journey,sound:Sound,render:()=>void)
     <label id="reward-setting"><span></span><input id="reward-enabled" type="checkbox" checked></label>
     <label id="reward-rate"><span></span><output>20%</output>
       <input type="range" id="reward-percent" min="5" max="100" step="5" value="20">
-    </label>`
+    </label>
+    <button class="paper" id="return-start" hidden></button>`
   host.append(hud,settings)
   const updateSchool=setupRepeat(host,g,sound,settings)
   const el=(id:string)=>host.querySelector<HTMLElement>('#'+id)!
@@ -179,7 +180,16 @@ export function createUI(host:HTMLElement,g:Journey,sound:Sound,render:()=>void)
       el('contents').innerHTML=rows+(toys?'<h2>'+(language==='zh'?'课堂':'Classroom')+'</h2>'+toys:'')||'<p>'+t('包裹还是空的，去摘水果、捕鱼或捕鸟吧')+'</p>'
     }
   }
-  gear.onclick=()=>settings.showModal()
+  const returnStart=btn('return-start')
+  gear.onclick=()=>{
+    returnStart.hidden=!g.canReturn
+    settings.showModal()
+  }
+  returnStart.onclick=()=>{
+    g.returnToStart()
+    settings.close()
+    render()
+  }
   btn('close-settings').onclick=()=>settings.close()
   for(const value of ['zh','en'] as const){
     btn('lang-'+value).onclick=()=>{
@@ -235,6 +245,7 @@ export function createUI(host:HTMLElement,g:Journey,sound:Sound,render:()=>void)
     muted=undefined
     detail=lastHint=card=-2
     const label=(node:Element,key:Copy)=>node.setAttribute('aria-label',t(key))
+    returnStart.textContent=t('回到中心点')
     label(gear,'设置')
     bag.textContent='🧺 '+t('包裹')
     el('bag-title').textContent=t('包裹')

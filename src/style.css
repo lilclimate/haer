@@ -133,6 +133,7 @@ footer .round:disabled{opacity:.42}
 #settings header{justify-content:space-between}
 #settings h1{font-size:1.45rem;letter-spacing:.04em}
 #close-settings{width:2.2rem;height:2.2rem;font:700 1.55rem/1 system-ui}
+#return-start{width:100%;margin-top:1rem;padding:.7rem;font-weight:700}
 #settings fieldset{display:flex;gap:.7rem;margin:.7rem 0 0;padding:0;border:0}
 #settings legend{margin-bottom:.65rem;color:#755332}
 #settings [lang]{flex:1;padding:.75rem 0;gap:.35rem;font-weight:700}
