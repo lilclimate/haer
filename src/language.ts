@@ -2,8 +2,10 @@
 // until a message expires, so changing language never restarts its timer.
 export const voiceLines={
   '跟我读一读吧':'Say it with me!',
-  '我没听清，再试一次吧':"I didn't hear you. Try again!",
-  '再试一次吧':'Try again!',
+  '没听到声音哦，请再读一次':"I didn't hear anything. Please say it again.",
+  '声音有点小，靠近麦克风试试':'Try moving closer to the microphone.',
+  '听到声音啦，再慢慢读一次吧':'I heard something. Try saying it slowly.',
+  '再听一遍，跟我一起读吧':'Listen again and say it with me.',
   '暂时无法识别':'I can’t check that right now.',
   '没有找到麦克风':'No microphone found.',
   '读对啦！':'You got it!',
@@ -25,6 +27,9 @@ export const voiceLines={
   '这里暂时无法到达':'You can’t reach that spot.',
 }
 export const english={
+  '听听我的录音':'Play my recording','停止回放':'Stop playback','输入音量':'Input level',
+  '听到声音啦，读完请确认':'Sound detected. Confirm when ready.',
+  '暂时无法回放':'Playback unavailable.',
   '采摘后跟读':'Repeat after picking','确认':'Confirm','跳过':'Skip',
   '正在听，请读出水果名':'Listening… Say the fruit name.',
   '准备中':'Getting ready…',

@@ -26,13 +26,14 @@ export class Voice {
       old.disconnect()
     }
   }
+  cancel(){
+    this.stop()
+    this.current=undefined
+    this.pending=[]
+  }
   mute(value:boolean){
     this.muted=value
-    if(value){
-      this.stop()
-      this.current=undefined
-      this.pending=[]
-    }
+    if(value)this.cancel()
   }
   switchLanguage(){
     if(this.lang===language)return

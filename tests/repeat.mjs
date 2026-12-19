@@ -46,7 +46,7 @@ for(const lang of ['zh','en']){
     try{await p.waitForFunction(s=>document.querySelector('#repeat[open]')?.dataset.state===s,s,{polling:50})}
     catch(e){console.log(await p.evaluate(()=>[replies,calls,document.querySelector('#repeat').innerText]));throw e}
   }
-  const stopped=async()=>assert.ok(await p.evaluate(()=>tracks.every(t=>t.readyState==='ended')))
+  const stopped=async()=>assert.ok(await p.evaluate(()=>tracks.every(t=>!t.enabled||t.readyState==='ended')))
   const closed=async()=>assert.equal(await p.locator('#repeat').isVisible(),false)
   const open=async(first=false)=>{
     if(first)await p.goto(file)
@@ -84,9 +84,16 @@ for(const lang of ['zh','en']){
   console.log(lang,'L02 OK')
   await pick();await state('listen');await submit(4)
   await state('retry')
+  assert.ok(await p.isVisible('#replay'))
+  await click('replay')
+  assert.equal(await p.getAttribute('#replay','aria-pressed'),'true')
+  await stopped()
   await click('answer');await state('listen');await submit(3);await state('win')
   assert.deepEqual((await read()).counts,[0,0,0,2])
-  console.log(lang,'L03 OK')
+  assert.equal(await p.evaluate(()=>calls),1)
+  assert.equal(await p.isVisible('#replay'),false)
+  assert.equal(await p.getAttribute('#replay','aria-pressed'),'false')
+  console.log(lang,'L03 + reuse + replay OK')
   if(lang==='en'){await p.close();continue}
   await open()
   await click('gear');await click('repeat-enabled');await click('close-settings')
@@ -104,7 +111,7 @@ for(const lang of ['zh','en']){
   assert.equal((await read()).counts[3],1)
   console.log('L04 OK')
   await open();await pick();await state('listen');await submit();await state('retry')
-  assert.match(await p.textContent('#repeat p'),/没听清/)
+  assert.match(await p.textContent('#repeat p'),/没听到声音/)
   await click('answer');await state('listen');await submit();await state('retry');await click('skip')
   console.log('L05 OK')
   for(const name of ['NotFoundError','NotAllowedError']){

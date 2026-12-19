@@ -38,6 +38,8 @@ try{
   assert.equal(await p.textContent('#word'),'Apple')
   assert.deepEqual(await p.evaluate(()=>inputs.map(t=>[t.readyState,t.enabled])),[['live',true]])
   await p.keyboard.press('Escape')
+  assert.deepEqual(await p.evaluate(()=>inputs.map(t=>[t.readyState,t.enabled])),[['live',false]])
+  await click('gear');await click('repeat-enabled')
   assert.equal(await p.evaluate(()=>inputs[0].readyState),'ended')
   assert.equal(await p.evaluate(()=>JSON.parse(render_game_to_text()).counts[3]),2)
   console.log('J11 + native synthetic microphone + Escape OK')

@@ -57,3 +57,49 @@ function distance(a:number[][],b:number[][]){
 export function scores(input:number[][],words:number[][][][]){
   return words.map(templates=>Math.min(...templates.map(x=>distance(input,x))))
 }
+
+// Ignore long pauses and use the most recent utterance. A child may repeat
+// the word before pressing Confirm. Don't splice separate attempts together.
+export function classify(audio:Float32Array,words:number[][][][],target:number){
+  const levels:number[]=[]
+  for(let i=0;i+320<=audio.length;i+=320){
+    let energy=0
+    for(let j=i;j<i+320;j++)energy+=audio[j]**2
+    levels.push(Math.sqrt(energy/320))
+  }
+  const sorted=[...levels].sort((a,b)=>a-b)
+  const peak=sorted.at(-3)??0
+  if(peak<.0003)return 'silent'
+  if(peak<.003)return 'quiet'
+  const floor=sorted[Math.floor(sorted.length*.15)]
+  const threshold=Math.max(peak*.075,Math.min(peak*.32,floor*2.2))
+  let end=levels.length-1
+  while(end>=0&&levels[end]<threshold)end--
+  let start=end,gap=0
+  for(let i=end;i>=0;i--){
+    if(levels[i]>=threshold){start=i;gap=0}
+    else if(++gap>=19)break
+  }
+  const clip=audio.subarray(Math.max(0,start-3)*320,(end+4)*320)
+  const input=features(clip)
+  if(!input.length)return 'unclear'
+  // Compare all candidates at the same range of vocal tract scales.
+  const distances=scores(input,words)
+  for(const ratio of [.9,1.1]){
+    const shifted=input.map(frame=>{
+      const bands=frame.map((_,i)=>{
+        const at=Math.min(frame.length-1,i*ratio)
+        const lo=Math.floor(at)
+        return frame[lo]+(frame[Math.ceil(at)]-frame[lo])*(at-lo)
+      })
+      const norm=Math.hypot(...bands)||1
+      return bands.map(x=>x*100/norm)
+    })
+    scores(shifted,words).forEach((d,i)=>distances[i]=Math.min(distances[i],d+.012))
+  }
+  const best=Math.min(...distances)
+  const winner=distances.indexOf(best)
+  const lead=Math.min(...distances.filter((_,i)=>i!==winner))-best
+  if(best<.35&&lead>.025&&winner===target)return 'correct'
+  return best<.28&&lead>.05&&winner!==target?'other':'unclear'
+}
