@@ -782,7 +782,9 @@ test('J01–J04 only reachable walking targets can be picked; input never queues
   const fruit=g.harvest.fruit
   assert.ok(fruit.every(p=>canStand(p.x,p.z)&&surface('walk',p.x,p.z)==='mainland'))
   assert.equal(new Set(fruit.map(p=>p.kind)).size,4)
-  assert.deepEqual(g.harvest.counts,[0,0,0,0])
+  assert.deepEqual(g.harvest.counts,Array(28).fill(0))
+  // Isolate fruit reachability from randomly placed birds above the start.
+  g.harvest.wildlife=[]
   for(const mode of ['fly','climb','swim']){
     g.travel=mode;g.pickFruit();assert.equal(g.picking,undefined)
   }
@@ -1049,4 +1051,60 @@ test('L19-L20 repeat reward uses full capacity and preserves boost state',()=>{
     closeTo(g.energy,expected)
     assert.equal(g.boosting,energy>0)
   }
+})
+
+test('M01–M04 all 24 species are reachable, captured once and replaced in their habitat',()=>{
+  const g=new Journey()
+  const all=g.harvest.wildlife
+  assert.equal(new Set(all.map(p=>p.kind)).size,24)
+  const fruits=g.harvest.fruit
+  for(let kind=4;kind<28;kind++){
+    const target=g.harvest.wildlife.find(p=>p.kind===kind)
+    const index=g.harvest.wildlife.indexOf(target)
+    const mode=kind<16?'swim':'fly'
+    assert.ok(canTravel(mode,target.x,target.z))
+    g.x=target.x;g.z=target.z
+    g.travel=mode
+    assert.equal(g.nearby,target)
+    g.pickFruit()
+    g.openBag();g.openAlbum();g.switchTravel('walk');g.press('ArrowLeft')
+    advance(g,1);g.pickFruit()
+    assert.equal(g.picking.target,target)
+    assert.equal(g.harvest.counts[kind],0)
+    assert.equal(g.paused,false)
+    advance(g,1)
+    assert.equal(g.picking,undefined)
+    assert.equal(g.harvest.counts[kind],1)
+    const next=g.harvest.wildlife[index]
+    assert.equal(next.kind,kind)
+    assert.ok(canTravel(mode,next.x,next.z))
+    assert.ok(Math.hypot(next.x-target.x,next.z-target.z)>8)
+    assert.equal(g.harvest.wildlife.length,all.length)
+    assert.equal(g.harvest.fruit,fruits)
+  }
+  assert.deepEqual(resume().harvest,g.harvest)
+})
+
+test('M02, M07–M08 sea only, separate flight layer, legacy inventory and interrupted catch',()=>{
+  const g=at({x:320,z:195},[1],{version:2,travel:'swim',harvest:{counts:[1,2,3,4]}})
+  assert.ok(g.needsHarvestSave)
+  assert.deepEqual(g.harvest.counts.slice(0,4),[1,2,3,4])
+  const lake=at(beaches[0].water,[],{version:2,travel:'swim',harvest:{wildlife:[{kind:4,...beaches[0].water}]}})
+  assert.equal(lake.nearby,undefined)
+  assert.ok(lake.harvest.wildlife.filter(p=>p.kind<16).every(p=>p.z>100))
+  const fish={kind:4,x:324,z:195},bird={kind:16,x:320,z:195}
+  g.harvest.wildlife=[fish,bird,...g.harvest.wildlife.filter(p=>p.kind!==4&&p.kind!==16&&Math.hypot(p.x-320,p.z-195)>14)]
+  assert.equal(g.nearby,fish)
+  g.travel='fly';assert.equal(g.nearby,bird)
+  g.travel='climb';assert.equal(g.nearby,undefined)
+  g.travel='swim';g.pickFruit();advance(g,1);g.save()
+  const loaded=resume()
+  assert.deepEqual(loaded.nearby,fish)
+  assert.equal(loaded.picking,undefined)
+  assert.equal(loaded.harvest.counts[4],0)
+  assert.ok(loaded.cards.has(1))
+  loaded.pickFruit();advance(loaded,2)
+  const after=resume()
+  assert.equal(after.harvest.counts[4],1)
+  assert.deepEqual(after.harvest,loaded.harvest)
 })

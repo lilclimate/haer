@@ -1,4 +1,4 @@
-import {names,icons} from './fruit'
+import {names,icons,fruitCount} from './fruit'
 import {language,t,type Copy} from './language'
 import {classify} from './features'
 import templates from './templates.json'
@@ -218,7 +218,7 @@ export function setupRepeat(host:HTMLElement,g:Journey,sound:Sound,settings:HTML
       }
       stream.getAudioTracks().forEach(track=>track.enabled=true)
       ctx.createMediaStreamSource(stream).connect(node).connect(ctx.destination)
-      show('listen','正在听，请读出水果名')
+      show('listen','正在听，请读出名称')
     }catch(error){console.error(String(error));if(token===attempt)failed()}
   }
   async function begin(retry=false){
@@ -288,7 +288,10 @@ export function setupRepeat(host:HTMLElement,g:Journey,sound:Sound,settings:HTML
     const audio=samples.slice(0,used)
     stop()
     try{
-      const result=classify(audio,templates[language],kind)
+      // The legacy templates contain four distractor words after the fruit.
+      const words=templates[language]
+      const index=kind<fruitCount?kind:kind+(words.length-names.length)
+      const result=classify(audio,words,index)
       if(result==='correct'){
         if(reward.checked)g.rewardRepeat(rate.valueAsNumber)
         show('win','读对啦！')

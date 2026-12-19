@@ -19,6 +19,10 @@ for(const lang of ['zh','en']){
       localStorage['haer.travel.v1']=JSON.stringify({version:2,energy:72,x:0,z:32,cards:[],travel:'walk',moved:true,
         harvest:{fruit:[{x:-5,z:32,kind:3},{x:5,z:32,kind:3}],counts:[0,0,0,0]}})
     }
+    if(sessionStorage.wildlifeTrip){
+      localStorage['haer.travel.v1']=sessionStorage.wildlifeTrip
+      delete sessionStorage.wildlifeTrip
+    }
     window.tracks=[]
     window.calls=0
     window.replies=[]
@@ -48,9 +52,9 @@ for(const lang of ['zh','en']){
   }
   const stopped=async()=>assert.ok(await p.evaluate(()=>tracks.every(t=>!t.enabled||t.readyState==='ended')))
   const closed=async()=>assert.equal(await p.locator('#repeat').isVisible(),false)
-  const open=async(first=false)=>{
-    if(first)await p.goto(file)
-    else {await p.evaluate(()=>sessionStorage.reset='1');await p.reload()}
+  const open=async()=>{
+    await p.evaluate(()=>sessionStorage.reset='1')
+    await p.reload()
     await p.keyboard.press('Shift')
     await click('continue')
   }
@@ -66,7 +70,54 @@ for(const lang of ['zh','en']){
     await stopped()
     if(!k||k===4)await p.waitForTimeout(500)
   }
-  await open(true)
+  // Use the shipped voice clips as a synthetic microphone, offline.
+  const clips=JSON.parse(readFileSync('src/voices.json'))
+  await p.goto(file)
+  for(const [travel,kind,key,english] of [['swim',4,'小丑鱼','Clownfish'],['fly',16,'麻雀','Sparrow']]){
+    const wildlife=[{kind,x:323,z:195}]
+    await p.evaluate(trip=>sessionStorage.wildlifeTrip=JSON.stringify(trip),
+      {version:2,x:320,z:195,travel,energy:54,cards:[],moved:true,harvest:{wildlife}})
+    await p.reload();await p.keyboard.press('Shift');await click('continue')
+    assert.equal((await read()).nearby?.kind,kind)
+    await pick();await state('listen')
+    assert.equal(await p.textContent('#word'),lang==='zh'?key:english)
+    const before=(await read()).boost.percent
+    await p.evaluate(b=>feed(b),clips[key][lang])
+    await p.waitForTimeout(240)
+    await p.evaluate(()=>{const b=document.querySelector('#answer');b.click();b.click()})
+    await state('win')
+    assert.equal((await read()).counts[kind],1)
+    assert.ok(Math.abs((await read()).boost.percent-before-20)<1e-6)
+    console.log(lang,travel,'M05 OK')
+  }
+  // Muting suppresses the exercise. Changing language during a name
+  // starts one exercise in the new language; skipping gives no reward.
+  const animals=[{kind:4,x:315.8,z:195},{kind:5,x:324,z:195}]
+  await p.evaluate(wildlife=>sessionStorage.wildlifeTrip=JSON.stringify({
+    version:2,x:320,z:195,travel:'swim',moved:true,cards:[],energy:54,harvest:{wildlife}
+  }),animals)
+  await p.reload();await p.keyboard.press('Shift');await click('continue')
+  await click('sound')
+  const first=(await read()).nearby.kind
+  await pick();await click('sound');await p.waitForTimeout(300);await closed()
+  assert.equal((await read()).counts[first],1)
+  assert.equal(await p.evaluate(()=>calls),0)
+  const second=(await read()).nearby.kind
+  await pick()
+  await p.evaluate(other=>{
+    for(const id of ['gear','lang-'+other,'close-settings'])document.getElementById(id).click()
+  },lang==='zh'?'en':'zh')
+  await state('listen')
+  assert.equal(await p.textContent('#word'),lang==='zh'?'Clownfish':'小丑鱼')
+  const balance=(await read()).boost.percent
+  await click('skip');await closed()
+  assert.equal((await read()).counts[second],1)
+  assert.equal((await read()).boost.percent,balance)
+  assert.equal(await p.evaluate(()=>calls),1)
+  await p.evaluate(()=>localStorage.removeItem('haer.language.v1'))
+  console.log(lang,'M06 OK')
+  if(process.argv.includes('--wildlife')){await p.close();continue}
+  await open()
   assert.ok(await p.isChecked('#repeat-enabled'))
   await pick()
   await state('listen')
@@ -83,7 +134,7 @@ for(const lang of ['zh','en']){
   await p.screenshot({path:'output/repeat/'+lang+'-win.png'})
   await p.waitForTimeout(1800)
   await closed()
-  assert.deepEqual((await read()).counts,[0,0,0,1])
+  assert.deepEqual((await read()).counts.slice(0,4),[0,0,0,1])
   console.log(lang,'L02 OK')
   await pick();await state('listen');await submit(4)
   await state('retry')
@@ -99,7 +150,7 @@ for(const lang of ['zh','en']){
   await click('demo');await click('replay')
   await click('answer');await state('listen');await submit(3);await state('win')
   assert.equal((await read()).boost.percent,100)
-  assert.deepEqual((await read()).counts,[0,0,0,2])
+  assert.deepEqual((await read()).counts.slice(0,4),[0,0,0,2])
   assert.equal(await p.evaluate(()=>calls),1)
   assert.equal(await p.isVisible('#replay'),false)
   assert.equal(await p.getAttribute('#replay','aria-pressed'),'false')

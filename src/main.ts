@@ -90,6 +90,7 @@ function launch(){
         actions:!g.waiting&&!g.busy&&!g.album?{walk:t(g.reason('walk')),climb:t(g.reason('climb')),swim:t(g.reason('swim')),fly:t(g.reason('fly')),balcony:t(g.balconyReason)}:null,
         target:g.destination??null,invalid:g.invalid,near:g.hint,locked:g.locked,active:g.active,elapsed:g.elapsed,
         bag:g.bag,counts:g.harvest.counts,nearby:g.nearby,picking:g.picking,
+        wildlife:g.harvest.wildlife.filter(p=>Math.hypot(p.x-g.x,p.z-g.z)<65),
         fruit:g.harvest.fruit.filter(p=>Math.hypot(p.x-g.x,p.z-g.z)<40),
         album:g.album,albumPage:g.albumPage,detail:g.detail,cards:[...g.cards],saved:g.savedUntil>g.time,
         saveFailed:g.failed,help:g.help,muted:sound.muted,

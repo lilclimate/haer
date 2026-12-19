@@ -1,5 +1,5 @@
 import {setupRepeat} from './repeat'
-import {icons as fruitIcons,names as fruitNames,duration} from './fruit'
+import {icons as fruitIcons,names as fruitNames,fruitCount,birdStart,duration} from './fruit'
 import {chooseLanguage,language,t,type Copy} from './language'
 import {icon,icons,postcard,travelIcons} from './art'
 import {mapArt,updatePins} from './map'
@@ -149,7 +149,9 @@ export function createUI(host:HTMLElement,g:Journey,sound:Sound,render:()=>void)
   let bagLanguage='',retried=false
   function updateFruit(){
     const target=g.picking?.target??g.nearby
-    const title=(target?fruitIcons[target.kind]+' ':'')+t('采摘')
+    const action=g.travel==='fly'||g.travel==='swim'?'捕获':'采摘'
+    if(meter.getAttribute("aria-label")!==t(action))meter.setAttribute("aria-label",t(action))
+    const title=(target?fruitIcons[target.kind]+' ':'')+t(action)
     if(pick.textContent!==title)pick.textContent=title
     pick.disabled=!!g.picking||!target
     bag.disabled=g.busy
@@ -162,9 +164,15 @@ export function createUI(host:HTMLElement,g:Journey,sound:Sound,render:()=>void)
     }
     if(g.bag&&bagLanguage!==language){
       bagLanguage=language
-      const rows=fruitNames.map((name,i)=>g.harvest.counts[i]
-        ? '<p>'+fruitIcons[i]+' '+t(name)+'<b>× '+g.harvest.counts[i]+'</b></p>':'').join('')
-      el('contents').innerHTML=rows||'<p>'+t('还没有水果，去草地上找找吧')+'</p>'
+      const groups=[['水果',0,fruitCount],['海鱼',fruitCount,birdStart],['小鸟',birdStart,fruitNames.length]] as const
+      const rows=groups.map(([title,start,end])=>{
+        const items=fruitNames.slice(start,end).map((name,j)=>{
+          const i=start+j,n=g.harvest.counts[i]
+          return n?'<p>'+fruitIcons[i]+' '+t(name)+'<b>× '+n+'</b></p>':''
+        }).join('')
+        return items?'<h2>'+t(title)+'</h2>'+items:''
+      }).join('')
+      el('contents').innerHTML=rows||'<p>'+t('包裹还是空的，去摘水果、捕鱼或捕鸟吧')+'</p>'
     }
   }
   gear.onclick=()=>settings.showModal()
@@ -227,11 +235,10 @@ export function createUI(host:HTMLElement,g:Journey,sound:Sound,render:()=>void)
     bag.textContent='🧺 '+t('包裹')
     el('bag-title').textContent=t('包裹')
     label(btn('bag-close'),'关闭包裹')
-    label(meter,'采摘')
     label(btn('close-settings'),'关闭设置')
     el('reward-setting').querySelector('span')!.textContent=t('跟读成功恢复能量')
     el('reward-rate').querySelector('span')!.textContent=t('能量恢复比例')
-    el('repeat-setting').querySelector('span')!.textContent=t('采摘后跟读')
+    el('repeat-setting').querySelector('span')!.textContent=t('采集后跟读')
     el('settings-title').textContent=t('设置')
     settings.querySelector('legend')!.textContent=t('语言')
     for(const value of ['zh','en'])btn('lang-'+value).setAttribute('aria-pressed',String(language===value))

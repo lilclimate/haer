@@ -1,5 +1,5 @@
 import {grippable,columnAt,columnStep,wall,high} from './climbing'
-import {collect,duration,names as fruitNames,nearest,restoreHarvest,type Fruit,type Harvest} from './fruit'
+import {collect,duration,names as fruitNames,nearest,restoreHarvest,type Collectible,type Harvest} from './fruit'
 import type {Copy} from './language'
 import {areas, near, regions, start, spots, saveKey, smooth, type Point} from './places'
 import {climbFace,snowBase,canStand, canTravel, flightHeight, heightAt, isMountain, isWater, landingAt, nearBank, shoreTransfer, surface, type Travel} from './world'
@@ -42,10 +42,11 @@ export class Journey {
   needsHarvestSave=false
   harvest!:Harvest
   bag=false
-  picking?:{target:Fruit,elapsed:number,startedAt:number}
+  picking?:{target:Collectible,elapsed:number,startedAt:number}
   get paused(){return this.album||this.bag}
   get nearby(){
-    return this.canMove&&this.travel==='walk'?nearest(this.harvest.fruit,this.pos):undefined
+    if(!this.canMove||this.travel==='climb')return
+    return nearest(this.travel==='walk'?this.harvest.fruit:this.harvest.wildlife,this.pos,this.travel)
   }
   pickFruit(){
     const target=this.nearby
@@ -134,7 +135,7 @@ export class Journey {
     if(trip==='error'){this.entry='error';return}
     this.entry=trip?'resume':'play'
     if(trip){
-      this.needsHarvestSave=!trip.harvest
+      this.needsHarvestSave=trip.harvest?.wildlife?.length!==this.harvest.wildlife.length
       this.x=trip.x;this.z=trip.z;this.yaw=trip.yaw
       this.safe=trip.safe;this.travel=trip.travel;this.help=trip.help
       this.cards=trip.cards

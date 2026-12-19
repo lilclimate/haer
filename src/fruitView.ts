@@ -1,11 +1,14 @@
 import * as T from 'three'
 import type {Journey} from './game'
-import {heightAt} from './world'
-import {icons} from './fruit'
+import {wildlifeView} from './wildlifeView'
+import {flightHeight,heightAt} from './world'
+import {icons,fruitCount,birdStart} from './fruit'
 
-// Reuse the four painted markers and a small pool of visible sprites.
+// Each icon needs just one plain and one highlighted material.
 export function fruitView(scene:T.Scene){
-  const materials=[false,true].flatMap(active=>icons.map(icon=>{
+  const symbols=[...new Set(icons)]
+  const slots=icons.map(icon=>symbols.indexOf(icon))
+  const materials=[false,true].flatMap(active=>symbols.map(icon=>{
     const canvas=document.createElement('canvas')
     canvas.width=canvas.height=192
     const c=canvas.getContext('2d')!
@@ -20,14 +23,18 @@ export function fruitView(scene:T.Scene){
     map.colorSpace=T.SRGBColorSpace
     return new T.SpriteMaterial({map,depthTest:!active,depthWrite:false})
   }))
+  const animals=wildlifeView(scene)
   const pool:T.Sprite[]=[]
   return (game:Journey)=>{
     let used=0
     const target=game.picking?.target??game.nearby
-    for(const p of game.harvest.fruit){
+    animals(game,target)
+    const markers=target&&target.kind>=fruitCount?[...game.harvest.fruit,target]:game.harvest.fruit
+    for(const p of markers){
       if(Math.hypot(p.x-game.x,p.z-game.z)>65)continue
       const active=target===p
-      const material=materials[p.kind+(active?icons.length:0)]
+      const animal=p.kind>=fruitCount
+      const material=materials[slots[p.kind]+(active?symbols.length:0)]
       if(!pool[used]){
         const sprite=new T.Sprite(material)
         pool.push(sprite);scene.add(sprite)
@@ -36,7 +43,8 @@ export function fruitView(scene:T.Scene){
       sprite.visible=true;sprite.material=material;sprite.renderOrder=active?20:0
       const size=active?3.5:2.6
       sprite.scale.setScalar(size)
-      sprite.position.set(p.x,heightAt(p.x,p.z)+size*.56+.12*Math.sin(game.time*3+p.x),p.z)
+      const y=animal?(p.kind>=birdStart?flightHeight(p.x,p.z):0)+1.4:heightAt(p.x,p.z)
+      sprite.position.set(p.x,y+size*.56+(animal?0:.12*Math.sin(game.time*3+p.x)),p.z)
     }
     for(;used<pool.length;used++)pool[used].visible=false
   }

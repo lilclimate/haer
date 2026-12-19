@@ -159,7 +159,9 @@ html:lang(en) #entry h1{font-size:1.58rem}
 #inventory{position:absolute;inset:0;z-index:5;display:grid;place-items:center;background:#142b266b;pointer-events:auto;backdrop-filter:blur(5px)}
 #inventory section{width:min(26rem,90vw);padding:1.5rem 2rem;border-radius:1.8rem;background:linear-gradient(#fff9e2,#ffebba);border:3px solid #885025;box-shadow:0 .7rem 2rem #281d1666}
 #inventory header,#contents p{display:flex;align-items:center;justify-content:space-between}
-#contents p{font-size:1.25rem;border-top:1px solid #be9562;padding-top:1rem}
+#contents{max-height:62vh;overflow:auto;overscroll-behavior:contain;padding-right:.5rem}
+#contents h2{font-size:1.1rem;color:#79502c;margin:1rem 0 .3rem}
+#contents p{gap:.6rem;font-size:1.25rem;border-top:1px solid #be9562;padding-top:1rem}
 #contents b{color:#165c4a}
 #inventory #gear{position:absolute;right:1.65rem;top:1.55rem}
 

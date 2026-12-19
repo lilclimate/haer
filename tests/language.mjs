@@ -242,10 +242,31 @@ try{
     await click('#bag')
     assert.match(await p.textContent('#contents'),/× 1/)
   })
+  for(const [travel,kind,zh,en] of [['swim',4,'小丑鱼','Clownfish'],['fly',16,'麻雀','Sparrow']]){
+    const wildlife=[{kind,x:323.9,z:195},{kind:kind+1,x:313,z:189}]
+    await run('M04',{trip:{...trip,x:320,z:195,travel,harvest:{wildlife,counts:[2,0,0,0]}}},async({click,tick,txt,read,raw,snap,choose})=>{
+      await click('#continue')
+      assert.equal((await read()).nearby.kind,kind)
+      assert.match(await txt('#pick'),/捕获/)
+      await snap('M04-'+travel)
+      await click('#pick');await tick(1000)
+      assert.equal((await read()).picking.target.kind,kind)
+      await choose('en')
+      assert.match(await txt('#pick'),/Catch/)
+      await tick(1000)
+      assert.equal((await read()).note,en)
+      assert.equal(JSON.parse(await raw()).harvest.counts[kind],1)
+      await click('#bag')
+      assert.ok((await txt('#contents')).includes(en))
+      await choose('zh')
+      assert.ok((await txt('#contents')).includes(zh))
+      await snap('M04-bag-'+travel)
+    })
+  }
   await run('J08',{},async({p,click,choose,tick,read,txt,snap})=>{
     await p.setViewportSize({width:1024,height:768})
     await click('#bag')
-    assert.match(await txt('#contents'),/还没有水果/)
+    assert.match(await txt('#contents'),/包裹还是空的/)
     await p.keyboard.press('Escape')
     const target=(await read()).nearby
     await click('#pick')
