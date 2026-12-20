@@ -26,6 +26,12 @@ const speeds={walk:1.75,climb:1.55,swim:3.8,fly:7.5}
 
 export class Journey {
   run?:Run
+  cancelCommand=()=>{}
+  runAction(key:string){
+    if(!this.run)return
+    const exit=this.run.press(key)
+    if(exit>=0)this.leave(exit)
+  }
   get cave(){return entrance(this.x,this.z)}
   get canEnter(){return this.canMove&&this.travel==='walk'&&!this.openness&&!!this.cave}
   private enter(){
@@ -36,11 +42,13 @@ export class Journey {
     // Keep the world pose at the door. Every lifecycle save uses this pose.
     this.x=cave.x;this.z=cave.z;this.yaw=Math.PI
     this.save()
+    this.cancelCommand()
     this.run=new Run(cave)
     this.speak(cave.name);this.speak('左右换道，上跳，下滑',true)
   }
   private leave(exit:number){
     const {cave}=this.run!
+    this.cancelCommand()
     this.run=undefined
     this.resetKeys()
     const dest=cave.exits[exit]??cave
@@ -373,9 +381,8 @@ export class Journey {
   press(k:string){
     if(this.waiting||this.held.has(k))return
     if(this.run){
-      const exit=this.run.press(k)
-      if(exit>=0)this.leave(exit)
-      else this.held.add(k)
+      this.runAction(k)
+      if(this.run)this.held.add(k)
       return
     }
     if(k==='KeyE')return this.enter()

@@ -1,3 +1,4 @@
+import {caveCommand} from './caveVoice'
 import {collectionIpa} from './collectionIpa'
 import {candidates,commands,latest,pass,subjects,sentence,label,words,type Word} from './classroom'
 import data from './lessons.json'
@@ -166,7 +167,7 @@ export function setupRepeat(host:HTMLElement,g:Journey,sound:Sound,settings:HTML
     if(!state||input!==stream)return
     permission=state
     state.onchange=()=>{
-      if(state.state==='denied'&&input===stream){denied=true;release()}
+      if(state.state==='denied'&&input===stream){denied=true;if(held)unavailable();release()}
     }
   }
   function show(state:string,text:Copy){
@@ -189,7 +190,7 @@ export function setupRepeat(host:HTMLElement,g:Journey,sound:Sound,settings:HTML
     if(!answer.hidden)answer.focus()
   }
   function failed(){
-    if(held)return endCommand()
+    if(held)return unavailable()
     if(practice&&mode==='fence')return choose()
     stop()
     clearRecording()
@@ -258,7 +259,7 @@ export function setupRepeat(host:HTMLElement,g:Journey,sound:Sound,settings:HTML
         stream=input
         for(const track of input.getAudioTracks()){
           track.enabled=false
-          track.onended=()=>{if(stream===input)release()}
+          track.onended=()=>{if(stream===input){if(held)unavailable();release()}}
         }
         void watchPermission(input)
       }
@@ -463,10 +464,23 @@ export function setupRepeat(host:HTMLElement,g:Journey,sound:Sound,settings:HTML
     renderWord(w);show('model','准备中');status.textContent=''
     sound.voice.english(w.en)
   }
-  function blocked(){return g.paused||g.waiting||g.busy||settings.open||box.open||document.hidden}
+  const caveStatus=document.createElement('div')
+  caveStatus.id='cave-status'
+  caveStatus.setAttribute('role','status')
+  const meterCopy=volumeMeter.cloneNode() as HTMLMeterElement
+  const message=document.createElement('span')
+  caveStatus.append(message,meterCopy)
+  caveStatus.hidden=true
+  host.append(caveStatus)
+  const distractors=data.library.filter(w=>w!=='jump'&&w!=='down').map(w=>bank[w])
+  g.cancelCommand=()=>{
+    endCommand(false)
+    result.hidden=caveStatus.hidden=true
+  }
+  function blocked(){return g.paused||g.waiting||(!g.run&&g.busy)||settings.open||box.open||document.hidden}
   function command(){
     if(held||blocked())return
-    if(missing)return feedback(t('没有找到麦克风'))
+    if(missing&&!g.run)return feedback(t('没有找到麦克风'))
     sound.unlock();held=true;pressed=performance.now()
     void begin()
   }
@@ -476,6 +490,12 @@ export function setupRepeat(host:HTMLElement,g:Journey,sound:Sound,settings:HTML
     held=false;attempt++;stop();sound.quiet(false)
     try{
       if(!judge||blocked()||performance.now()-pressed<300)return
+      if(g.run){
+        const key=caveCommand(audio,distractors)
+        if(key)g.runAction(key)
+        else feedback(t('没听清，再说一次吧'))
+        return
+      }
       let word=''
       classify(audio,data.library.map(c=>bank[c]),-1,i=>{if(commands.includes(data.library[i]))word=data.library[i]})
       if(word){
@@ -499,6 +519,11 @@ export function setupRepeat(host:HTMLElement,g:Journey,sound:Sound,settings:HTML
   window.addEventListener('blur',()=>endCommand(false))
   navigator.mediaDevices?.addEventListener?.('devicechange',()=>{missing=false})
   function unavailable(){
+    if(held&&g.run){
+      endCommand(false)
+      feedback(text('麦克风不可用，请用方向键','Microphone unavailable. Use arrow keys.'))
+      return
+    }
     if(held){endCommand(false);feedback(text(denied?'麦克风未获授权':'没有找到麦克风',denied?'Microphone permission denied':'No microphone'));return}
     if(practice&&mode==='fence')return choose()
     finish()
@@ -509,6 +534,12 @@ export function setupRepeat(host:HTMLElement,g:Journey,sound:Sound,settings:HTML
     if(caption.textContent!==title)caption.textContent=title
     if(held)volumeMeter.value=volume
     if(performance.now()>resultUntil||held)result.hidden=true
+    caveStatus.hidden=!g.run||(!held&&result.hidden)
+    if(!caveStatus.hidden){
+      message.textContent=held?title:result.textContent
+      meterCopy.hidden=!held
+      meterCopy.value=volume
+    }
     say.classList.toggle('listening',held)
     say.disabled=blocked()
     say.style.opacity=denied||missing?'.55':''

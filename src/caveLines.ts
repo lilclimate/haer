@@ -7,6 +7,6 @@ export const caveLines={
   '左转，沙丘背风坡':'Left, Sheltered Dune','右转，绿洲外棕榈林':'Right, Palm Grove','左转，古道石柱旁':'Left, Ancient Pillars',
   '左转，冷却岩台':'Left, Basalt Shelf','右转，温泉外石径':'Right, Spring Path','左转，黑岩坡道':'Left, Black Rock Slope',
   '通关啦！':'Trail complete!','生命耗尽，回到洞口':'Out of hearts. Back at the entrance.',
-  '按 E 进入 · 仅限键盘':'Press E to enter · Keyboard only','先到洞口站稳，收起阳台':'Stand at the entrance and close the balcony first.',
+  '按 E 进入 · 方向键操作或按住 V 说口令':'Press E to enter · Arrow keys or hold V to speak','先到洞口站稳，收起阳台':'Stand at the entrance and close the balcony first.',
   '左右换道，上跳，下滑':'Left and right to switch lanes. Up to jump, down to slide.'
 }
