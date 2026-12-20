@@ -78,6 +78,7 @@ for(const lang of ['zh','en']){
   // Use the shipped voice clips as a synthetic microphone, offline.
   const clips=JSON.parse(readFileSync('src/voices.json'))
   await p.goto(file)
+  if(!process.argv.includes('--corrections')){
   for(const [travel,kind,key,english] of [['swim',4,'小丑鱼','Clownfish'],['fly',16,'麻雀','Sparrow']]){
     const wildlife=[{kind,x:3,z:kind===4?600:32}]
     await p.evaluate(trip=>sessionStorage.wildlifeTrip=JSON.stringify(trip),
@@ -123,6 +124,7 @@ for(const lang of ['zh','en']){
   assert.equal(await p.evaluate(()=>calls),1)
   await p.evaluate(()=>localStorage.removeItem('haer.language.v1'))
   console.log(lang,'M06 OK')
+  }
   if(process.argv.includes('--wildlife')){await p.close();continue}
   await open()
   assert.ok(await p.isChecked('#repeat-enabled'))
@@ -131,6 +133,28 @@ for(const lang of ['zh','en']){
   assert.equal(await p.textContent('#word'),lang==='zh'?'苹果':'Apple')
   assert.equal(await p.evaluate(()=>replies.join(',')),'ready,prompt,listen')
   await checkGuide('苹果','ˈæp.əl')
+  if(process.argv.includes('--corrections')){
+    const before=(await read()).boost.percent
+    const feedWord=async k=>p.evaluate(b=>feed(b),readFileSync('tests/audio/'+lang+k+'.mp3','base64'))
+    for(let round=0;round<4;round++){
+      if(round===0)await feedWord(3)
+      if(round===3)await feedWord(4)
+      await p.waitForTimeout(550)
+      await submit(round===3?3:4)
+      if(round<3){
+        await state('retry')
+        assert.equal((await read()).boost.percent,before)
+        await click('answer')
+        await state('listen')
+      }
+    }
+    await state('win')
+    assert.ok(Math.abs((await read()).boost.percent-before-20)<1e-6)
+    assert.equal((await read()).counts[3],1)
+    console.log(lang,'L23/L25 last attempt, retries, single reward OK')
+    await p.close()
+    continue
+  }
   await p.screenshot({path:'output/repeat/'+lang+'-listen.png'})
   const initial=(await read()).boost.percent
   await submit(3)

@@ -20,9 +20,10 @@ export function createUI(host:HTMLElement,g:Journey,sound:Sound,render:()=>void)
   const hud=document.createElement('div')
   hud.id='hud'
   hud.innerHTML=`
-    <div id="minimap" role="img">
+    <div id="minimap" role="img" aria-describedby="coordinates">
       ${mapArt()}
       <div id="region"></div>
+      <div id="coordinates"></div>
     </div>
     <div id="tools">
       <button id="gear" class="paper round" aria-haspopup="dialog" aria-controls="settings">
@@ -114,6 +115,7 @@ export function createUI(host:HTMLElement,g:Journey,sound:Sound,render:()=>void)
   const btn=(id:string)=>el(id) as HTMLButtonElement
   const transform=btn('transform'),verb=el('verb'),glyph=el('glyph'),album=btn('album')
   const count=el('count'),progress=el('progress'),local=el('local'),guide=el('guide'),journal=el('journal')
+  const coordinates=el('coordinates')
   const region=el('region'),pages=el('pages'),message=el('message'),earned=el('earned'),warning=el('warning')
   const saved=el('saved'),entry=el('entry')
   const boost=btn('boost'),slider=el('multiplier') as HTMLInputElement
@@ -343,6 +345,8 @@ export function createUI(host:HTMLElement,g:Journey,sound:Sound,render:()=>void)
       region.dataset.travel=travel
       el('minimap').setAttribute('aria-label',[t('旅行地图'),area,t(names[travel])].join(language==='zh'?'，':', '))
     }
+    const reading=`X ${Math.round(g.x)}   Z ${Math.round(g.z)}`
+    if(coordinates.textContent!==reading)coordinates.textContent=reading
     const position=`translate(${g.x} ${g.z}) rotate(${-g.yaw*180/Math.PI}) scale(1.9)`
     if(lastArrow!==position||total!==g.cards.size){
       lastArrow=position;arrow.setAttribute('transform',position)

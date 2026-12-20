@@ -14,11 +14,13 @@ export async function verifyTravel({page,seed,advance,state,click,snap,go}){
     const {player,travel,cards}=await state()
     const hud=await page.evaluate(()=>({
       arrow:document.querySelector('#player-arrow').getAttribute('transform'),
+      coordinates:document.querySelector('#coordinates').textContent,
       mode:document.querySelector('#region').dataset.travel,
       selected:document.querySelector('#travel [aria-pressed=true]').id,
       pins:[...document.querySelectorAll('#discoveries [data-spot]')].map(p=>Number(p.dataset.spot))
     }))
     assert.equal(hud.arrow,`translate(${player.x} ${player.z}) rotate(${-player.yaw*180/Math.PI}) scale(1.9)`)
+    assert.equal(hud.coordinates,`X ${Math.round(player.x)}   Z ${Math.round(player.z)}`)
     assert.equal(hud.mode,travel)
     assert.equal(hud.selected,travel)
     assert.deepEqual(hud.pins,cards)
@@ -37,12 +39,21 @@ export async function verifyTravel({page,seed,advance,state,click,snap,go}){
     await click('#minimap')
     await page.mouse.click(box.x+2,box.y+box.height/2)
     await click('#region')
+    await click('#coordinates')
+    assert.ok(await page.locator('#coordinates').evaluate(el=>{
+      const r=el.getBoundingClientRect()
+      return r.top>=document.querySelector('#region').getBoundingClientRect().bottom &&
+        el.scrollWidth<=el.clientWidth && r.bottom<=innerHeight &&
+        document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)===el
+    }))
     const after=await state()
     assert.deepEqual(after.target,before.target)
     assert.deepEqual(after.player,before.player)
     assert.equal(after.invalid,null)
   }
   await seed({x:0,z:32,cards:[]})
+  await page.setViewportSize({width:800,height:600})
+  await advance(0)
   await verifyMap();await mapClicks()
   await go(0);await advance(150)
   assert.ok((await state()).target)

@@ -1,6 +1,6 @@
 import {caveCommand} from './caveVoice'
 import {collectionIpa} from './collectionIpa'
-import {candidates,commands,latest,pass,subjects,sentence,label,words,type Word} from './classroom'
+import {commands,latest,pass,subjects,sentence,label,words,type Word} from './classroom'
 import data from './lessons.json'
 import {imageTag,hurdleStage} from './schoolView'
 import {names,icons} from './fruit'
@@ -222,7 +222,7 @@ export function setupRepeat(host:HTMLElement,g:Journey,sound:Sound,settings:HTML
           }
           energy=count=0
         }
-        if(used===samples.length){
+        if(used+data.length>samples.length){
           samples.copyWithin(0,16000)
           used-=16000
         }
@@ -319,13 +319,24 @@ export function setupRepeat(host:HTMLElement,g:Journey,sound:Sound,settings:HTML
     const audio=samples.slice(0,used)
     stop()
     try{
-      // The legacy templates contain four distractor words after the fruit.
-      const words=templates[language]
-      const index=kind<4?kind:kind+(words.length-names.length)
-      // 飞鱼 and 鲱鱼 are both pronounced fēi yú. Do not count the homophone against the target.
-      const equivalent=language==="zh" ? names[kind]==="飞鱼" ? names.indexOf("鲱鱼") : names[kind]==="鲱鱼" ? names.indexOf("飞鱼") : -1 : -1
-      const pool=practice?(mode==='fence'?subjects:candidates(practice)):[]
-      const result=practice?classify(audio,pool.map(w=>bank[w.en]),pool.indexOf(practice)):classify(audio,equivalent<0?words:words.map((w,i)=>i===equivalent+4?[]:w),index)
+      let result:ReturnType<typeof classify>
+      if(practice){
+        // A word from another role or lesson is still a wrong answer.
+        const pool=Object.keys(bank)
+        result=classify(audio,pool.map(key=>bank[key]),pool.indexOf(practice.en))
+      }else{
+        // Four distractors sit between the first four fruit and the wildlife.
+        const words=templates[language]
+        const index=kind<4?kind:kind+words.length-names.length
+        const pool=words.slice()
+        if(language==='zh'&&(names[kind]==='飞鱼'||names[kind]==='鲱鱼')){
+          const other=names[kind]==='飞鱼'?'鲱鱼':'飞鱼'
+          pool[names.indexOf(other)+words.length-names.length]=[]
+        }
+        // The translation is a negative example, never an alternative answer.
+        pool.push(templates[language==='zh'?'en':'zh'][index])
+        result=classify(audio,pool,index)
+      }
       if(result==='correct'){
         if(practice){
           if(pass(g.school,practice.en,mode,reward.checked))g.rewardRepeat(rate.valueAsNumber)

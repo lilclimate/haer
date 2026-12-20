@@ -105,6 +105,7 @@ try{
     for(const key of ['v','Escape','Space','w','1','ArrowLeft','ArrowRight'])await press(key)
     assert.equal((await state()).run.lane,0)
     assert(!await p.isVisible('#hud'))
+    assert(!await p.isVisible('#coordinates'))
     await step(1250)
     const a=r.obstacles[0].kind===2?'ArrowDown':r.obstacles[0].kind===1?'ArrowUp':'ArrowLeft'
     await press(a);await step(540)
@@ -120,6 +121,7 @@ try{
     const arrow=await p.getAttribute('#player-arrow','transform')
     assert(arrow.startsWith('translate('+out.player.x+' '+out.player.z+')'))
     assert(await p.isVisible('#minimap'))
+    assert.equal(await p.textContent('#coordinates'),`X ${Math.round(out.player.x)}   Z ${Math.round(out.player.z)}`)
     assert.equal(out.player.x,r.cave.exits[0].x)
     assert.equal(out.player.z,r.cave.exits[0].z)
     assert.equal(out.boost.percent,50)
