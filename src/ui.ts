@@ -1,3 +1,4 @@
+import {locations} from './locations'
 import {caveHud} from "./caveHud"
 import {imageTag} from './schoolView'
 import {bagOrder,packs,label} from './classroom'
@@ -307,7 +308,9 @@ export function createUI(host:HTMLElement,g:Journey,sound:Sound,render:()=>void)
   }
   let lessonTab=false,selected=-1
   const updateCave=caveHud(host,g)
+  const updateLocations=locations(hud,g)
   function update(){
+    updateLocations()
     updateSchool()
     updateCave()
     if(g.run)return
