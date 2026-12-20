@@ -1,4 +1,4 @@
-import {caveCommand} from './caveVoice'
+import {caveCommand,caveTextCommand} from './caveVoice'
 import {collectionIpa} from './collectionIpa'
 import {commands,latest,pass,subjects,sentence,label,words,type Word} from './classroom'
 import data from './lessons.json'
@@ -6,7 +6,8 @@ import {imageTag,hurdleStage} from './schoolView'
 import {names,icons} from './fruit'
 import {language,t,type Copy} from './language'
 import {classify} from './features'
-import templates from './templates.json'
+import {SenseVoice} from './sense'
+import {nativeRepeat,senseRepeat,senseCommand} from './recognition'
 import type {Journey} from './game'
 import type {Sound} from './sound'
 
@@ -55,6 +56,8 @@ export function setupRepeat(host:HTMLElement,g:Journey,sound:Sound,settings:HTML
   box.setAttribute('aria-labelledby','word')
   box.innerHTML=`<div class="burst" aria-hidden="true"></div><div class="fruit" aria-hidden="true"></div>
     <h1 id="word"></h1><div id="word-guide" hidden><span lang="en-US"></span> <strong lang="zh-CN"></strong></div><p role="status"></p>
+    <strong id="heard-word" aria-live="polite" hidden></strong>
+    <button class="paper" id="switch-recognition" hidden></button>
     <div id="level" role="meter" aria-valuemin="0" aria-valuemax="100"><div></div></div>
     <div class="listen-options">
       <button id="demo" hidden></button>
@@ -62,6 +65,46 @@ export function setupRepeat(host:HTMLElement,g:Journey,sound:Sound,settings:HTML
     </div>
     <footer><button class="paper" id="answer"></button><button id="skip"></button></footer>`
   host.append(box)
+  const selector=settings.querySelector<HTMLSelectElement>('#recognizer')!
+  const engine=new SenseVoice()
+  const engineKey='haer.recognizer.v1'
+  try{if(localStorage.getItem(engineKey)==='sense')selector.value='sense'}catch{/* session only */}
+  const sense=()=>selector.value==='sense'
+  const engineName=()=>sense()?'SenseVoiceSmall':text('原生识别','Native')
+  const heard=box.querySelector<HTMLElement>('#heard-word')!
+  const change=box.querySelector<HTMLButtonElement>('#switch-recognition')!
+  const commandFault=document.createElement('div')
+  commandFault.id='command-fault';commandFault.className='paper';commandFault.hidden=true
+  commandFault.innerHTML='<div role="alert"></div><button class="paper"></button><button class="paper"></button>'
+  host.append(commandFault)
+  const [retryCommand,changeCommand]=Array.from(commandFault.querySelectorAll('button'))
+  let pendingCommand=false
+  function selectEngine(){
+    attempt++
+    pendingCommand=false
+    engine.stop()
+    commandFault.hidden=true
+    try{localStorage.setItem(engineKey,selector.value)}catch{/* session only */}
+  }
+  selector.onchange=selectEngine
+  function toggle(){
+    selector.value=sense()?'native':'sense'
+    selectEngine()
+  }
+  change.onclick=()=>{toggle();void begin(true)}
+  const switchLabel=()=>text('切换到 ','Switch to ')+(sense()?text('原生识别','Native'):'SenseVoiceSmall')
+  const failure=()=>engineName()+' · '+t('暂时无法识别')
+  function repeatDetails(){
+    const fault=box.dataset.state==='fault'
+    change.hidden=!fault
+    if(fault){
+      status.textContent=failure()
+      change.textContent=switchLabel()
+      answer.textContent=t('重试')
+    }
+    heard.hidden=!heard.dataset.word
+    heard.textContent=heard.hidden?'':text('我听到的是 ','I heard ')+heard.dataset.word
+  }
   const guide=box.querySelector<HTMLElement>('#word-guide')!
   const status=box.querySelector('p')!
   const answer=box.querySelector<HTMLButtonElement>('#answer')!
@@ -105,6 +148,9 @@ export function setupRepeat(host:HTMLElement,g:Journey,sound:Sound,settings:HTML
   }
   function clearRecording(){
     stopPlayback()
+    delete heard.dataset.word
+    heard.hidden=true
+    heard.textContent=''
     recording?.fill(0)
     recording=undefined
     replay.hidden=true
@@ -143,6 +189,9 @@ export function setupRepeat(host:HTMLElement,g:Journey,sound:Sound,settings:HTML
   }
   function finish(){
     if(held)endCommand(false)
+    if(box.dataset.state==='checking'||pendingCommand)engine.stop()
+    pendingCommand=false
+    commandFault.hidden=true
     stage?.stop();switchLang.hidden=true
     practice=undefined;mode='hunt';done.hidden=true;choices.replaceChildren();box.classList.remove('fence')
     attempt++
@@ -182,8 +231,9 @@ export function setupRepeat(host:HTMLElement,g:Journey,sound:Sound,settings:HTML
     // A second click on Confirm must not activate the newly displayed Retry.
     answer.disabled=state==='retry'
     if(answer.disabled)timer=window.setTimeout(()=>{answer.disabled=false;answer.focus()},450)
-    answer.hidden=state!=='listen'&&state!=='retry'
+    answer.hidden=state!=='listen'&&state!=='retry'&&state!=='fault'
     answer.textContent=t(state==='retry'?'重试':'确认')
+    repeatDetails()
     skip.hidden=state==='win'
     skip.textContent=t('跳过')
     if(!box.open)box.showModal()
@@ -191,7 +241,7 @@ export function setupRepeat(host:HTMLElement,g:Journey,sound:Sound,settings:HTML
   }
   function failed(){
     if(held)return unavailable()
-    if(practice&&mode==='fence')return choose()
+    demonstrate=false
     stop()
     clearRecording()
     show('fault','暂时无法识别')
@@ -236,6 +286,7 @@ export function setupRepeat(host:HTMLElement,g:Journey,sound:Sound,settings:HTML
     }catch(error){if(token===attempt){console.error(String(error));failed()}}
   }
   async function begin(retry=false){
+    if(pendingCommand||!commandFault.hidden)cancelPending()
     const token=++attempt
     sound.voice.cancel()
     stop()
@@ -313,30 +364,19 @@ export function setupRepeat(host:HTMLElement,g:Journey,sound:Sound,settings:HTML
     if(settings.open)settings.addEventListener('close',()=>startFruit(index),{once:true})
     else startFruit(index)
   }
-  answer.onclick=()=>{
-    if(box.dataset.state==='retry')return void begin(true)
+  answer.onclick=async()=>{
+    if(box.dataset.state==='retry'||box.dataset.state==='fault')return void begin(true)
     if(box.dataset.state!=='listen')return
     const audio=samples.slice(0,used)
     stop()
+    const token=++attempt
     try{
-      let result:ReturnType<typeof classify>
-      if(practice){
-        // A word from another role or lesson is still a wrong answer.
-        const pool=Object.keys(bank)
-        result=classify(audio,pool.map(key=>bank[key]),pool.indexOf(practice.en))
-      }else{
-        // Four distractors sit between the first four fruit and the wildlife.
-        const words=templates[language]
-        const index=kind<4?kind:kind+words.length-names.length
-        const pool=words.slice()
-        if(language==='zh'&&(names[kind]==='飞鱼'||names[kind]==='鲱鱼')){
-          const other=names[kind]==='飞鱼'?'鲱鱼':'飞鱼'
-          pool[names.indexOf(other)+words.length-names.length]=[]
-        }
-        // The translation is a negative example, never an alternative answer.
-        pool.push(templates[language==='zh'?'en':'zh'][index])
-        result=classify(audio,pool,index)
-      }
+      if(sense())show('checking','准备中')
+      const verdict=sense()?await senseRepeat(engine,audio,practice?.en??t(names[kind]))
+        :nativeRepeat(audio,kind,language,practice?.en)
+      if(token!==attempt)return
+      const {result}=verdict
+      if(verdict.heard)heard.dataset.word=verdict.heard
       if(result==='correct'){
         if(practice){
           if(pass(g.school,practice.en,mode,reward.checked))g.rewardRepeat(rate.valueAsNumber)
@@ -359,11 +399,11 @@ export function setupRepeat(host:HTMLElement,g:Journey,sound:Sound,settings:HTML
         show('retry',feedback)
         sound.voice.say(feedback)
       }
-    }catch{failed()}finally{if(recording!==audio)audio.fill(0)}
+    }catch{if(token===attempt)failed()}finally{if(recording!==audio)audio.fill(0)}
   }
   skip.onclick=()=>{if(practice&&mode==='fence')round();else finish()}
   box.oncancel=e=>{e.preventDefault();finish()}
-  window.addEventListener('pagehide',release)
+  window.addEventListener('pagehide',()=>{release();engine.stop()})
   document.addEventListener('visibilitychange',()=>{if(document.hidden&&(box.open||held))finish()})
   let stage:ReturnType<typeof hurdleStage>|undefined,statusKey:Copy='准备中'
   const switchLang=document.createElement('button')
@@ -379,6 +419,7 @@ export function setupRepeat(host:HTMLElement,g:Journey,sound:Sound,settings:HTML
     replay.textContent=t(playback?'停止回放':'听听我的录音')
     skip.textContent=t('跳过')
     answer.textContent=t(state==='retry'?'重试':'确认')
+    repeatDetails()
     switchLang.textContent=text('English','中文')
   }
   const say=document.createElement('button'),start=document.createElement('button')
@@ -422,6 +463,7 @@ export function setupRepeat(host:HTMLElement,g:Journey,sound:Sound,settings:HTML
     box.classList.toggle('fence',!done.hidden)
   }
   function round(){
+    if(box.dataset.state==='checking')engine.stop()
     attempt++;stop();clearRecording();clearTimeout(timer)
     const pool=subjects.filter(w=>w!==practice)
     renderWord(pool[Math.floor(Math.random()*pool.length)]??subjects[0])
@@ -484,31 +526,54 @@ export function setupRepeat(host:HTMLElement,g:Journey,sound:Sound,settings:HTML
   caveStatus.hidden=true
   host.append(caveStatus)
   const distractors=data.library.filter(w=>w!=='jump'&&w!=='down').map(w=>bank[w])
+  retryCommand.onclick=()=>{
+    commandFault.hidden=true
+    feedback(text('请重新按住 V 说口令','Hold V to try again'))
+  }
+  changeCommand.onclick=()=>{toggle();feedback(engineName())}
+  function cancelPending(){
+    if(pendingCommand){attempt++;pendingCommand=false;engine.stop()}
+    commandFault.hidden=true
+  }
   g.cancelCommand=()=>{
+    cancelPending()
     endCommand(false)
     result.hidden=caveStatus.hidden=true
   }
   function blocked(){return g.paused||g.waiting||(!g.run&&g.busy)||settings.open||box.open||document.hidden}
   function command(){
-    if(held||blocked())return
+    if(held||pendingCommand||blocked())return
+    commandFault.hidden=true
     if(missing&&!g.run)return feedback(t('没有找到麦克风'))
     sound.unlock();held=true;pressed=performance.now()
     void begin()
   }
-  function endCommand(judge=true){
+  async function endCommand(judge=true){
     if(!held)return
     const audio=samples.slice(0,used)
     held=false;attempt++;stop();sound.quiet(false)
+    const token=attempt,run=g.run,lang=language
     try{
       if(!judge||blocked()||performance.now()-pressed<300)return
+      let recognized=''
+      if(sense()){
+        pendingCommand=true
+        feedback(t('准备中'))
+        recognized=await senseCommand(engine,audio,!!run&&lang==='zh')
+        if(token!==attempt||blocked()||run!==g.run||lang!==language)return
+      }
       if(g.run){
-        const key=caveCommand(audio,distractors)
-        if(key)g.runAction(key)
+        const key=sense()?caveTextCommand(recognized):caveCommand(audio,distractors)
+        if(key){
+          result.textContent=''
+          result.hidden=true
+          g.runAction(key)
+        }
         else feedback(t('没听清，再说一次吧'))
         return
       }
-      let word=''
-      classify(audio,data.library.map(c=>bank[c]),-1,i=>{if(commands.includes(data.library[i]))word=data.library[i]})
+      let word=commands.includes(recognized)?recognized:''
+      if(!sense())classify(audio,data.library.map(c=>bank[c]),-1,i=>{if(commands.includes(data.library[i]))word=data.library[i]})
       if(word){
         g.command(word)
         const actions:Record<string,string>={fast:'助推开启',stop:'停下',jump:'跳一下',up:'起飞',down:'降落',open:'展开阳台',close:'收拢阳台'}
@@ -517,7 +582,18 @@ export function setupRepeat(host:HTMLElement,g:Journey,sound:Sound,settings:HTML
         feedback(t('没听清，再说一次吧'))
         sound.voice.say('没听清，再说一次吧')
       }
-    }finally{audio.fill(0)}
+    }catch{
+      if(token!==attempt||blocked()||run!==g.run)return
+      result.hidden=true
+      result.textContent=''
+      commandFault.firstElementChild!.textContent=failure()
+      retryCommand.textContent=t('重试')
+      changeCommand.textContent=switchLabel()
+      commandFault.hidden=false
+    }finally{
+      if(token===attempt)pendingCommand=false
+      audio.fill(0)
+    }
   }
   say.onpointerdown=e=>{
     if(e.button!==0)return
@@ -527,7 +603,7 @@ export function setupRepeat(host:HTMLElement,g:Journey,sound:Sound,settings:HTML
   say.onlostpointercapture=()=>endCommand(false)
   window.addEventListener('keydown',e=>{if(e.code==='KeyV'&&!e.repeat&&!e.metaKey&&!e.ctrlKey&&!e.altKey)command()})
   window.addEventListener('keyup',e=>{if(e.code==='KeyV')endCommand()})
-  window.addEventListener('blur',()=>endCommand(false))
+  window.addEventListener('blur',()=>{cancelPending();void endCommand(false)})
   navigator.mediaDevices?.addEventListener?.('devicechange',()=>{missing=false})
   function unavailable(){
     if(held&&g.run){
@@ -540,7 +616,9 @@ export function setupRepeat(host:HTMLElement,g:Journey,sound:Sound,settings:HTML
     finish()
   }
   return ()=>{
-    if(held&&blocked())endCommand(false)
+    if(pendingCommand&&blocked())cancelPending()
+    if(held&&blocked())void endCommand(false)
+    if(!commandFault.hidden&&blocked())commandFault.hidden=true
     const title=held?text('正在听','Listening'):text('口令','Say')
     if(caption.textContent!==title)caption.textContent=title
     if(held)volumeMeter.value=volume

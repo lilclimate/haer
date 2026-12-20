@@ -60,7 +60,7 @@ export function scores(input:number[][],words:number[][][][]){
 
 // 20 ms blocks. Measure each attempt separately so a loud first word cannot
 // hide a quiet correction. A short isolated impulse isn't another attempt.
-function utterance(audio:Float32Array,command:boolean){
+export function utterance(audio:Float32Array,command:boolean){
   const levels:number[]=[]
   for(let i=0;i<audio.length;i+=320){
     let energy=0
@@ -102,7 +102,7 @@ function utterance(audio:Float32Array,command:boolean){
   // Stationary tones and sustained noise lack articulation.
   const mean=input[0].map((_,k)=>input.reduce((sum,f)=>sum+f[k],0)/input.length)
   if(Math.hypot(...mean)>97)return 'unclear'
-  return input
+  return {input,clip}
 }
 
 type Bank=number[][][][]
@@ -149,8 +149,9 @@ function complete(input:number[][],references:number[][][]){
 
 export function classify(audio:Float32Array,words:Bank,target:number,identified?:(index:number)=>void){
   const command=target<0
-  const input=utterance(audio,command)
-  if(typeof input==='string')return input
+  const segment=utterance(audio,command)
+  if(typeof segment==='string')return segment
+  const {input}=segment
   const {distances,aligned}=compare(input,words,target)
   const best=Math.min(...distances)
   const winner=distances.indexOf(best)
@@ -163,7 +164,14 @@ export function classify(audio:Float32Array,words:Bank,target:number,identified?
   // absolute evidence. Never resolve a tie by catalogue order.
   const cost=distances[target]
   const rival=Math.min(...distances.filter((_,i)=>i!==target))
-  if(rival+.02<cost&&rival<.32)return 'other'
+  if(rival+.02<cost&&rival<.32){
+    // Rejecting the target needs less evidence than naming the rival.
+    if(lead<=.02)return 'unclear'
+    const match=compare(input,words,winner)
+    if(!complete(match.aligned,words[winner]))return 'unclear'
+    identified?.(winner)
+    return 'other'
+  }
   const minimumLead=cost<.28 ? .005 : cost<.35 ? .015 : .04
   if(cost>=.37||rival-cost<minimumLead)return 'unclear'
   // Validate the edges at the same vocal tract scale as the winning match.

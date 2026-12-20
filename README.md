@@ -1,6 +1,14 @@
-# 哈儿的移动城堡 · v1.12
+# 哈儿的移动城堡 · v1.20
 
 用电脑双击 [哈儿的移动城堡.html](./哈儿的移动城堡.html) 就能玩。建议用支持 WebGL 2 的 Chrome 或 Edge，开启硬件加速。画面、中英文语音、音效、音乐和明信片都在文件里，游玩时无需联网或安装 Node.js。第一次点击或按键后开始播放声音。
+
+## 选择语音识别方案
+
+复制游戏时，请将 HTML 和同级的 [sensevoice](sensevoice/) 文件夹一起带走。收到压缩包时先完整解压，再双击 HTML。首次使用也不必联网、启动语音对比页或安装模型。
+
+点右上角齿轮，在「语音识别方案」里选择原生识别或 SenseVoiceSmall。默认使用原生识别，浏览器会记住选择。六类跟读和主地图、山洞口令一起切换。SenseVoiceSmall 第一次判断时要加载本机模型，看到「准备中」时请稍等。
+
+跟读 Apple 时如果系统听到 Banana，弹窗会保留 Apple，另显示「我听到的是 Banana」。听不清时不猜词。出现「暂时无法识别」时可重试或手动切换。口令重试需要重新按住 V 说话。若 SenseVoiceSmall 一直加载失败，请先检查模型目录是否完整。
 
 ## 试试自由攀爬
 
@@ -99,6 +107,7 @@ node tests/reopen.mjs
 - 断网 Chromium 打开成品，测试键鼠、声音信号、相册、地图和续玩。四种走法的实机图是 `output/qa/` 下的 `walking.png`、`climb.png`、`swimming.png` 和 `flight.png`。同名 JSON 记录截图时的游戏状态。
 - `npm test` 包含 H01–H08。也可运行 `node tests/language.mjs` 单独检查语言包，或追加编号筛选场景，如 `node tests/language.mjs H03 H04`。截图保存在 `output/language/`。
 - 运行 `node tests/voice.mjs` 可单独复验 I01–I06，已包含在 `npm test` 中。普通构建直接使用内置语音，无需安装语音工具。
+- `npm run test:sense` 用断网 Chromium、合成音频验证两种识别方案，包含 macOS 的 `say` 和 FFmpeg 用例。浏览器完全关闭后重启的检查单独运行 `node tests/repeat-device.mjs`。普通构建使用现成的 [离线资源](sensevoice/NOTICE.txt)，重新打包模型时按 [打包脚本](scripts/pack-sense.mjs) 开头的说明准备发布包。
 - `npm run test:repeat` 单独运行跟读验收，使用虚拟输入和合成语音，不访问实体麦克风。截图在 `output/repeat/`。普通构建使用内置模板。仅重新生成样本时才需要在 macOS 上安装 FFmpeg，并依次执行 `node scripts/samples.mjs` 和 `node scripts/templates.mjs`。
 - 自由攀爬专项测试用键鼠操作离线成品，截图和对应状态保存在 `output/climb/`。
 - 重启测试使用独立临时浏览器配置，多次完全关闭 Chrome 后重开。已安装 Edge 时也可以执行 `node tests/reopen.mjs msedge`。

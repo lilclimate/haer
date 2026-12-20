@@ -1,0 +1,15 @@
+Offline speech resources for Haer v1.20
+
+sherpa-onnx 2.0.4, k2-fsa (Apache License 2.0, see LICENSE)
+https://github.com/k2-fsa/sherpa-onnx/releases/tag/v2.0.4
+https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/sherpa-onnx-wasm-2.0.4-vad-asr-sense-voice-int8-silero-vad.tar.bz2
+
+The release includes the SenseVoiceSmall INT8 model, tokens, Silero VAD and
+the WebAssembly runtime. We use the offline ASR interface. The original
+runtime and model data have been repackaged as local JavaScript resources
+for file:// playback. See scripts/pack-sense.mjs for the archive checksum
+and reproducible packaging steps.
+
+Model project: https://github.com/FunAudioLLM/SenseVoice
+Silero VAD: https://github.com/snakers4/silero-vad
+ONNX Runtime: https://github.com/microsoft/onnxruntime

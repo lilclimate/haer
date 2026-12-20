@@ -7,6 +7,9 @@ const words={
   zh:['左','右','跳','下滑'],
   en:['Left','Right','Jump','Down']
 } as const
+export function caveTextCommand(word:string){
+  return keys[words[language].findIndex(w=>w.toLowerCase()===word)]??''
+}
 export function caveHint(){
   return (language==='zh'?'按住 V 说':'Hold V to say')+'  '+words[language].join(' · ')
 }

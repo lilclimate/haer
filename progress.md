@@ -376,3 +376,30 @@ H08、32 项逻辑测试、类型检查与单文件构建通过。本次未做�
 - 本机已有依赖与模型，打开 [启动器](voice-lab/start.command) 后访问 http://127.0.0.1:8765/ ，保留终端窗口。重新部署需已安装项目依赖、uv、Python 3.11 和 curl。首次联网获取模型及推理依赖，保存在 output/voice-models 和 output/voice-env，清理 output 后需要重新下载。运行时仅在本机处理，录音不落盘。儿童模型 aadel4/kid-whisper-small-myst_cslu 按实际配置使用 whisper-small 多语言词表，固定英文解码。
 - 执行 sh voice-lab/models.sh、output/voice-env/bin/python -B voice-lab/server.py 和 node voice-lab/test.mjs。首次回听失败，修正播放器启动调用后复测通过。Playwright 将 macOS 合成 Apple 注入模拟麦克风，两路请求音频逐字节一致，模板直接使用同一数组。一次结果为读对了 39.6 ms、SenseVoiceSmall INT8 输出 Apple. 34.6 ms、儿童 Whisper 输出 apple 521.8 ms。计时不含模型加载和传输。回听后切换中文苹果，清空上一轮，英文输入判其他词，儿童模型跳过。
 - 独立页面上述自动化专项通过。L17、O12 本次均未执行真人验收，缺少真人参与，未测真实麦克风、儿童通过率及口令。单次耗时不代表性能基准。
+
+## 2026-12-20 · v1.20 全局语音识别和跟读错词展示
+
+### 实现和交付
+
+- `src/ui.ts`、`src/style.css`、`src/repeat.ts`、`src/main.ts` 增加中英文单选设置、浏览器偏好 `haer.recognizer.v1`、本轮错词提示及故障操作。默认原生，跟读、主地图和山洞共用选择。跳过、切换和离开场景会使旧结果失效。口令点重试后需重新按住 V 发音。
+- `src/features.ts`、`src/recognition.ts`、`src/caveVoice.ts` 复用末次独立发音分段。原生方案要求错词有唯一领先者且发音完整，按原始索引还原名称，保留干扰词、译名和同音规则。SenseVoiceSmall 只展示完整匹配游戏词表的单词或词组，不显示整句、未知转写或不确定的同音词。词表外的发音可能只收到重读提示。两种方案都没有给孩子打分。
+- `src/sense.ts` 在首次需要推理时启动本地 Worker，解压并加载 `sensevoice/` 中的 sherpa-onnx 2.0.4 WASM 与 SenseVoiceSmall INT8，切回原生后终止 Worker。用 `node scripts/pack-sense.mjs` 校验下载包 SHA-256、生成运行库和八个模型分块。来源见 [NOTICE](sensevoice/NOTICE.txt)。`.gitattributes` 标记生成资源，`scripts/build.mjs` 检查文件并配置离线加载。游戏无需独立测试页、本机服务或额外安装。
+- 执行 `node scripts/cave-context.mjs` 生成 `src/commandCues.json`。中文山洞口令不明确时，同一模型用本地合成的“往”“边”“请”复核录音。复核须两种上下文一致，不把“有”直接当成“右”，不调用原生方案。近音、同音、儿童口音及推理延迟仍需真人验证。
+- 交付 [离线 HTML](哈儿的移动城堡.html) 和同级 [模型目录](sensevoice/)。用 Python zipfile 打包至 `output/haer-v1.20-offline.zip`，解压读取的 12 个条目与工作区逐字节一致。复制时须保持目录结构。常规构建使用已打包资源。
+
+### 自动化验收
+
+全程使用本地离线 Chromium、合成音频或模拟设备。新增 `tests/recognition120.mjs`、`tests/sense.mjs`，在 `package.json` 增加 `npm run test:sense` 入口。本次逐条执行以下命令，未运行完整游戏测试套件。
+
+| 编号 | 结果 | 实际操作与证据 |
+| --- | --- | --- |
+| 构建与界面 | 通过 | `npm run check`、`npm run build`，后续执行 `node_modules/.bin/tsc --noEmit`、`node scripts/build.mjs`。用 develop-web-game 的 Playwright 客户端打开成品，点击 #gear 并推进 3 帧。检查 `output/voice120/` 下设置、跟读、故障截图与 state-0.json，初始为 native。 |
+| L08、L27 | 通过 | `node tests/sense.mjs` 模拟原生识别错误、跳过、无偏好旧档、中英文切换、奖励开关保留及重载。更新并运行 `node tests/repeat-device.mjs`，独立浏览器配置完整关闭再开，原生 → SenseVoiceSmall → 原生和跟读开关均按预期保持。 |
+| L14、L29 | 部分通过 | `node tests/sense.mjs --matrix` 检查两方案各六个入口的明确错词及清除，12 组通过。首次水果测试位置不可采，改为有效的旧档位置。另用 `node tests/sense.mjs --banana` 验证两方案都保留 Apple 并显示 Banana，发现并移除原生重复香蕉模板后复测通过，再以 `ENGINE=native node tests/sense.mjs --matrix` 复测六组。加载中跳过并切回原生，未延迟发奖或重开弹窗。未逐入口穷尽含混音、切换界面语言和全部重试组合。 |
+| L28、L30 | 部分通过 | `node tests/sense.mjs` 实测英文 Train 后重试 Apple 只奖励一次，中文火车、苹果，跟读推理故障及原方案重试、手动切回原生后模型调用数不增加。`node tests/sense.mjs --commands` 模拟主地图加载失败、山洞推理中断，均未误执行动作，可手动切换。未逐场景、逐方案交叉注入所有故障或追踪每次双向切换。 |
+| L17、O12 | L17 未执行，O12 部分通过 | `node tests/classroom.mjs`、`node tests/cave-voice.mjs` 原生专项通过。SenseVoiceSmall 初测漏判 jump、右、下滑，调整语言提示、首尾各 200 毫秒留白及中文口令上下文复核，清除成功后残留的准备提示。复测主地图 fast、jump 和山洞中英文各四条合成口令通过。错语言样本及“有”“油”“你好”未触发动作。未测真人分组指标。 |
+| 相关回归 | 专项通过 | `node tests/recognition.mjs`、`node tests/repeat.mjs --corrections`、`node tests/repeat-feedback.mjs`、`node tests/recognition120.mjs`。检查原生中英文各 64 个采集词及译名、课堂词、噪声、回听、改口、并列候选、完整词边界及同音规则。部分为固定转写或模拟输入，不表示全部场景通过。 |
+
+### 真人试玩
+
+本次 L08、L14、L17、L27～L30、O12 真人试玩全部未执行，待真人验收。没有成人与 5～6 岁儿童的真实麦克风样本。需按 PRD 分方案、年龄、语言和场景对照同一基线，记录首次及两次内通过率、错词误通过率、口令漏判与误触发。另核实首次加载耗时和孩子能否读懂错词提示。

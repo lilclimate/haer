@@ -60,8 +60,14 @@ try{
       await p.goto(new URL('../哈儿的移动城堡.html',import.meta.url).href)
       await p.evaluate(()=>document.querySelector('#gear').click())
       assert.equal(await p.isChecked('#repeat-enabled'),expected)
+      assert.equal(await p.inputValue('#recognizer'),expected?'native':'sense')
+      await p.evaluate(value=>{
+        const select=document.querySelector('#recognizer')
+        select.value=value
+        select.dispatchEvent(new Event('change'))
+      },expected?'sense':'native')
       await p.evaluate(()=>document.querySelector('#repeat-enabled').click())
     }finally{await context.close()}
   }
-  console.log('L01 persistent on/off/on OK')
+  console.log('L01/L27 persistent repeat on/off/on and native/sense/native OK')
 }finally{rmSync(profile,{recursive:true,force:true})}

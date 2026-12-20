@@ -277,3 +277,8 @@ html:lang(en) #boost{right:calc(50% + 14.2rem)}
 #directory summary{cursor:pointer;background:#f5dfa4;padding:.75rem 1rem;border-bottom:1px solid #c99755}
 #directory details div{border-bottom:1px solid #e8d4a1;overflow-wrap:anywhere}
 #directory span{white-space:pre;font-variant-numeric:tabular-nums;color:#345e56}
+#voice-setting{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.3rem;margin-top:.8rem}
+#recognizer{font:inherit;font-size:.92rem;color:#165548;background:#fff9e4;border:1px solid #ad8150;border-radius:.65rem;padding:.42rem}
+#heard-word{display:block;margin:.4rem auto;font-size:1.2rem;color:#175f53;overflow-wrap:anywhere}
+#switch-recognition,#command-fault button{margin:.45rem;padding:.55rem .85rem}
+#command-fault{position:fixed;z-index:100;bottom:6rem;left:50%;transform:translateX(-50%);text-align:center;padding:.9rem;border-radius:1rem}

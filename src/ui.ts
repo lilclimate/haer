@@ -104,6 +104,9 @@ export function createUI(host:HTMLElement,g:Journey,sound:Sound,render:()=>void)
       <input type="range" id="multiplier" min="1" max="5" step="0.5" value="2">
     </label>
     <button class="paper" id="refill" hidden><span></span><b aria-hidden="true"></b></button>
+    <label id="voice-setting"><span></span><select id="recognizer">
+      <option value="native"></option><option value="sense">SenseVoiceSmall</option>
+    </select></label>
     <label id="repeat-setting"><span></span><input id="repeat-enabled" type="checkbox" checked></label>
     <label id="reward-setting"><span></span><input id="reward-enabled" type="checkbox" checked></label>
     <label id="reward-rate"><span></span><output>20%</output>
@@ -265,6 +268,8 @@ export function createUI(host:HTMLElement,g:Journey,sound:Sound,render:()=>void)
     el('reward-setting').querySelector('span')!.textContent=t('跟读成功恢复能量')
     el('reward-rate').querySelector('span')!.textContent=t('能量恢复比例')
     el('repeat-setting').querySelector('span')!.textContent=t('采集后跟读')
+    el('voice-setting').querySelector('span')!.textContent=language==='zh'?'语音识别方案':'Speech recognition'
+    el('recognizer').querySelector('option')!.textContent=language==='zh'?'原生识别':'Native'
     el('settings-title').textContent=t('设置')
     settings.querySelector('legend')!.textContent=t('语言')
     for(const value of ['zh','en'])btn('lang-'+value).setAttribute('aria-pressed',String(language===value))
