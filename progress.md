@@ -369,3 +369,10 @@ H08、32 项逻辑测试、类型检查与单文件构建通过。本次未做�
 | E08 | 通过。逐项核对 240 个水果，采摘后旧坐标消失、同种水果立即在新位置出现，其余条目不变，列表打开时及重开后均一致 | 未执行，待真人验收 |
 
 [专项测试](tests/locations.mjs) 先验证模拟旧课存档，再在 output/locations 下复制游戏并生成包含三个名词的第二课。首次独立构建缺少 three/LICENSE，补齐后重跑通过。在同一文件地址加载第二课并续玩，正式课包未修改。后续由真人逐项试玩 E05～E08。
+
+## 2026-12-20 独立语音对比页
+
+- 新增 voice-lab/ 下的 index.html、app.js、capture.js、server.py、models.sh、start.command、test.mjs。仅引用游戏特征算法和词库。游戏源码、构建、存档与 HTML 不变。
+- 本机已有依赖与模型，打开 [启动器](voice-lab/start.command) 后访问 http://127.0.0.1:8765/ ，保留终端窗口。重新部署需已安装项目依赖、uv、Python 3.11 和 curl。首次联网获取模型及推理依赖，保存在 output/voice-models 和 output/voice-env，清理 output 后需要重新下载。运行时仅在本机处理，录音不落盘。儿童模型 aadel4/kid-whisper-small-myst_cslu 按实际配置使用 whisper-small 多语言词表，固定英文解码。
+- 执行 sh voice-lab/models.sh、output/voice-env/bin/python -B voice-lab/server.py 和 node voice-lab/test.mjs。首次回听失败，修正播放器启动调用后复测通过。Playwright 将 macOS 合成 Apple 注入模拟麦克风，两路请求音频逐字节一致，模板直接使用同一数组。一次结果为读对了 39.6 ms、SenseVoiceSmall INT8 输出 Apple. 34.6 ms、儿童 Whisper 输出 apple 521.8 ms。计时不含模型加载和传输。回听后切换中文苹果，清空上一轮，英文输入判其他词，儿童模型跳过。
+- 独立页面上述自动化专项通过。L17、O12 本次均未执行真人验收，缺少真人参与，未测真实麦克风、儿童通过率及口令。单次耗时不代表性能基准。
