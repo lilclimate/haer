@@ -11,7 +11,7 @@ import {readTrip,type Trip} from './save'
 // Travel equipment is independent of the balcony. During a change the old
 // equipment stays selected until the new one can support the castle.
 export type Mode = 'idle'|'walking'|'opening'|'viewing'|'closing'
-type Change = {from:Travel,to:Travel,progress:number,duration:number,origin:Point,end:Point,yaw:number,turn:number}
+type Change = {flightGoal?:Point,from:Travel,to:Travel,progress:number,duration:number,origin:Point,end:Point,yaw:number,turn:number}
 export type Cue = 'step'|'steam'|'exhale'|'claws'|'grip'|'wood'|'inflate'|'paddle'|'splash'|'rotor'|'open'|'close'|'slide'|'lock'|'land'|'card'|'all'|'page'|'spot'|'hint'
 export const stepLength=1.1
 export const movement:Record<string,[number,number]>={
@@ -319,7 +319,17 @@ export class Journey {
     }
     return shoreTransfer(this.travel,this.x,this.z)?'':'先到水边的沙滩吧'
   }
-  switchTravel(action:Travel){
+  flyTo(p:Point){
+    if(!this.onMainMap||[...this.held].some(k=>movement[k]))return
+    if(this.change?.to==='fly'){
+      this.change.flightGoal=p
+    }else if(this.travel==='fly'){
+      this.target(p)
+    }else{
+      this.switchTravel('fly',p)
+    }
+  }
+  switchTravel(action:Travel,flightGoal?:Point){
     if(!this.requestMove())return
     if(action===this.travel&&action!=='fly')return
     this.ignoreHeld();this.invalid=null;this.halt(true)
@@ -332,7 +342,7 @@ export class Journey {
     const duration=flight?2.4:crossing?2:1.2
     const angle=crossing?Math.atan2(this.x-end.x,this.z-end.z)-this.yaw:0
     this.messageUntil=0
-    this.change={from,to,progress:0,duration,origin:this.pos,end,yaw:this.yaw,turn:Math.atan2(Math.sin(angle),Math.cos(angle))}
+    this.change={flightGoal,from,to,progress:0,duration,origin:this.pos,end,yaw:this.yaw,turn:Math.atan2(Math.sin(angle),Math.cos(angle))}
     this.cue(flight?'rotor':to==='swim'?'inflate':from==='swim'?'splash':'claws',-1)
   }
   private advanceChange(c:Change,dt:number){
@@ -351,6 +361,7 @@ export class Journey {
     this.speak(c.from==='fly'?(c.to==='swim'?'已降落到水面':'已降落到地面'):
       ({walk:'开始行走啦',fly:'我们起飞啦',swim:'开始游泳啦',climb:'开始攀爬啦'} as const)[c.to])
     this.travel=c.to;this.change=null;this.ignoreHeld();this.byBank=false
+    if(c.flightGoal)this.target(c.flightGoal)
     if(c.origin.x!==c.end.x||c.origin.z!==c.end.z)this.help=false
     this.save()
     if(this.hint>=0)this.cue('hint',this.hint)
@@ -388,6 +399,8 @@ export class Journey {
     if(k==='KeyE')return this.enter()
     this.held.add(k)
     if(k==='Space'){this.toggle();return}
+    // A short key tap during takeoff must also cancel the pending trip.
+    if(this.change?.flightGoal&&(movement[k]||travelKeys[k]))delete this.change.flightGoal
     if(travelKeys[k]){this.switchTravel(travelKeys[k]);return}
     if(movement[k]){
       if(!this.requestMove()){this.blocked.add(k);return}

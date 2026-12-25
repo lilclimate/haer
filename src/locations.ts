@@ -8,7 +8,7 @@ import {label,words} from './classroom'
 import {language,t} from './language'
 
 const copy=(zh:string,en:string)=>language==='zh'?zh:en
-const row=(name:string,p:Point)=>({name,x:Math.round(p.x),z:Math.round(p.z)})
+const row=(name:string,p:Point)=>({name,x:p.x,z:p.z})
 function groups(g:Journey){
   return [
     [copy('课程','Lessons'),[
@@ -78,9 +78,11 @@ export function locations(hud:HTMLElement,g:Journey){
       const summary=document.createElement('summary')
       summary.textContent=title+' · '+rows.length
       section.replaceChildren(summary,...rows.map(({name,x,z})=>{
-        const line=document.createElement('div')
+        const line=document.createElement('button')
+        line.type='button'
+        line.onclick=()=>g.flyTo({x,z})
         const coords=document.createElement('span')
-        coords.textContent='X '+x+'   Z '+z
+        coords.textContent='X '+Math.round(x)+'   Z '+Math.round(z)
         line.append(name,coords)
         return line
       }))

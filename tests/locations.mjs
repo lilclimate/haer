@@ -3,7 +3,7 @@ import {chromium} from 'playwright'
 import {build} from 'esbuild'
 import {execFileSync} from 'node:child_process'
 import {pathToFileURL} from 'node:url'
-import {mkdirSync,cpSync,writeFileSync,readFileSync,mkdtempSync} from 'node:fs'
+import {symlinkSync,mkdirSync,cpSync,writeFileSync,readFileSync,mkdtempSync} from 'node:fs'
 const bundle=await build({stdin:{resolveDir:process.cwd(),contents:`
 export * from './src/world'
 export {hills} from './src/climbing'
@@ -32,7 +32,7 @@ try{
  const state=()=>p.evaluate(()=>JSON.parse(render_game_to_text()))
  const tick=ms=>p.evaluate(ms=>advanceTime(ms),ms)
  const saved=()=>p.evaluate(()=>JSON.parse(localStorage['haer.travel.v1']))
- const rows=i=>p.locator('#directory details').nth(i).locator('div').allTextContents()
+ const rows=i=>p.locator('#directory details').nth(i).locator('button').allTextContents()
  const coord=q=>'X '+Math.round(q.x)+'   Z '+Math.round(q.z)
  const check=async(i,points)=>assert.deepEqual((await rows(i)).map(v=>v.slice(v.lastIndexOf('X '))),points.map(coord))
  const open=()=>click('#locations')
@@ -90,9 +90,8 @@ try{
          await p.mouse.move(box.x+50,box.y+50)
          await p.mouse.wheel(0,50000)
          await p.waitForFunction(()=>{const d=document.querySelector('#directory>div');return d.scrollHeight-d.scrollTop<=d.clientHeight+1},null,{polling:100,timeout:5000})
-         const last='#directory details:last-child div:last-child'
+         const last='#directory details:last-child button:last-child'
          assert(await p.locator(last).evaluate(d=>d.scrollWidth<=d.clientWidth&&d.getBoundingClientRect().bottom<=innerHeight))
-         await click(last)
          await p.screenshot({path:dir+'/fruit-'+width+'.png'})
          await p.evaluate(()=>document.querySelector('#directory>div').scrollTop=0)
        }
@@ -120,6 +119,103 @@ try{
  }
  const origin={x:0,z:32}
  const school=restoreSchool(undefined,origin)
+ const choose=async(i,j=0)=>{
+   const sel='#directory details:nth-child('+(i+1)+') button:nth-of-type('+(j+1)+')'
+   await p.locator(sel).evaluate(b=>{
+     for(const d of document.querySelectorAll('#directory details'))d.open=d===b.parentElement
+     b.scrollIntoView({block:'center'})
+   })
+   await click(sel)
+ }
+ const home={version:2,travel:'walk',cards:[],moved:true,...origin,school,harvest:restoreHarvest()}
+ await seed(home)
+ await p.keyboard.press('Space')
+ await tick(2100)
+ assert.equal((await state()).mode,'viewing')
+ await choose(0)
+ assert.match((await state()).note,/收起阳台/)
+ await p.keyboard.press('Space')
+ await tick(5000)
+ assert.equal((await state()).travel,'walk')
+ assert.equal((await state()).target,null)
+ await choose(0)
+ await tick(1000)
+ assert.equal((await state()).change.to,'fly')
+ assert.equal((await state()).player.z,32)
+ await p.keyboard.press('w')
+ await tick(1800)
+ assert.equal((await state()).target,null)
+ assert.equal((await state()).travel,'fly')
+ console.log('E10 and takeoff cancellation OK')
+ const A={x:81,z:-6}
+ for(const key of ['w','a','s','d']){
+   await choose(0)
+   assert.deepEqual((await state()).target,A)
+   await p.keyboard.down(key)
+   assert.equal((await state()).target,null)
+   await tick(100)
+   await p.keyboard.up(key)
+   const stop=(await state()).player
+   await tick(300)
+   assert.deepEqual((await state()).player,stop)
+ }
+ await choose(0)
+ await close()
+ for(const enabled of [true,false]){
+   await click('#boost')
+   await tick(100)
+   assert.equal((await state()).boost.enabled,enabled)
+   assert.deepEqual((await state()).target,A)
+ }
+ const screen=(await state()).spots[0].screen
+ await p.mouse.click(screen.x,screen.y)
+ const world=(await state()).target
+ assert(world&&world.x!==A.x)
+ await tick(4000)
+ assert.equal((await state()).target,null)
+ await p.keyboard.press('4')
+ await tick(2600)
+ assert.equal((await state()).travel,'walk')
+ await open()
+ await choose(0)
+ await tick(2600)
+ assert.deepEqual((await state()).target,A)
+ await p.keyboard.press('4')
+ await tick(2600)
+ assert.equal((await state()).travel,'walk')
+ await p.keyboard.press('4')
+ await tick(2600)
+ assert.equal((await state()).target,null)
+ console.log('E11 movement, boost, world and landing OK')
+ for(const [width,height] of [[1024,768],[1280,720]]){
+   await p.setViewportSize({width,height})
+   await seed(home)
+   await choose(0)
+   await tick(1200)
+   assert.equal((await state()).target,null)
+   assert.equal((await state()).player.x,0)
+   await tick(1500)
+   assert.deepEqual((await state()).target,A)
+   assert((await state()).player.x>0&&(await state()).player.x<5)
+   const points=[A,start.spots[0],start.caves[0],climbBases[0],takeoff,beaches[0].water,home.harvest.fruit[0]]
+   for(const [i,{x,z}] of points.entries()){
+     await choose(i)
+     assert.deepEqual((await state()).target,{x,z})
+     assert.equal((await state()).change,null)
+   }
+   const fruit=home.harvest.fruit.findIndex(q=>!Number.isInteger(q.x)||!Number.isInteger(q.z))
+   assert(fruit>=0)
+   await choose(6,fruit)
+   await close()
+   await tick(90000)
+   const s=await state(),q=home.harvest.fruit[fruit]
+   assert.equal(s.travel,'fly')
+   assert.equal(s.target,null)
+   assert(Math.hypot(s.player.x-q.x,s.player.z-q.z)<1e-6)
+   assert.deepEqual(s.cards,[])
+   assert.deepEqual(s.counts,start.counts)
+   console.log('E05 all categories, E09 hover and E11 retarget OK',width)
+ }
  const en=school.items[0].en
  school.learned[en]={stage:0,due:school.day}
  const review=restoreSchool(school,origin)
@@ -176,6 +272,7 @@ try{
  // Rebuild at the same isolated file URL so Chromium keeps the original trip.
  const cwd=mkdtempSync(dir+'/course-')
  for(const folder of ['src','lessons','scripts'])cpSync(folder,cwd+'/'+folder,{recursive:true})
+ for(const folder of ['sensevoice','kid-whisper'])symlinkSync(process.cwd()+'/'+folder,cwd+'/'+folder,'dir')
  cpSync('node_modules/three/LICENSE',cwd+'/node_modules/three/LICENSE')
  const html='哈儿的移动城堡.html'
  cpSync(html,cwd+'/'+html)
