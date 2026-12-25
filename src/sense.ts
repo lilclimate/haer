@@ -45,6 +45,8 @@ function workerMain(){
   }
 }
 
+export class SenseLoadError extends Error {}
+
 export class SenseVoice{
   private worker?:Worker
   private ready?:Promise<void>
@@ -109,7 +111,9 @@ export class SenseVoice{
     // quiet context on either side without restoring earlier attempts.
     const padded=new Float32Array(audio.length+6400)
     padded.set(audio,3200)
-    const ready=this.ready??=this.init()
+    const ready=this.ready??=this.init().catch(cause=>{
+      throw new SenseLoadError('SenseVoiceSmall failed to load',{cause})
+    })
     try{
       await ready
       if(this.ready!==ready)throw Error('Cancelled')

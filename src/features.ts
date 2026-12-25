@@ -147,10 +147,11 @@ function complete(input:number[][],references:number[][][]){
     &&distance(input.slice(-edge(input)),ref.slice(-edge(ref)))<.49
 }
 
-export function classify(audio:Float32Array,words:Bank,target:number,identified?:(index:number)=>void){
+export function classify(audio:Float32Array,words:Bank,target:number,identified?:(index:number)=>void,onCompare?:()=>void){
   const command=target<0
   const segment=utterance(audio,command)
   if(typeof segment==='string')return segment
+  onCompare?.()
   const {input}=segment
   const {distances,aligned}=compare(input,words,target)
   const best=Math.min(...distances)
@@ -176,4 +177,29 @@ export function classify(audio:Float32Array,words:Bank,target:number,identified?
   if(cost>=.37||rival-cost<minimumLead)return 'unclear'
   // Validate the edges at the same vocal tract scale as the winning match.
   return complete(aligned,words[target])?'correct':'unclear'
+}
+
+// A transcription can contain several attempts or a long sentence. Look for
+// sustained, varying speech energy without the template length/volume limits.
+// Exclude isolated impacts, DC, steady tones and broadband hiss.
+export function speechRange(audio:Float32Array){
+  let first=-1,last=-1,run=0,voiced=false
+  const block=320
+  let low=Infinity,high=0,minRate=1,maxRate=0
+  for(let i=0;i+block<=audio.length;i+=block){
+    let energy=0,crossings=0
+    for(let j=i;j<i+block;j++){
+      energy+=audio[j]*audio[j]
+      if(j>i&&(audio[j]>0)!==(audio[j-1]>0))crossings++
+    }
+    const rms=Math.sqrt(energy/block),rate=crossings/block
+    if(rms<.0001||!crossings||rate>.38){run=0;continue}
+    if(first<0)first=i
+    last=i+block
+    low=Math.min(low,rms);high=Math.max(high,rms)
+    minRate=Math.min(minRate,rate);maxRate=Math.max(maxRate,rate)
+    if(++run>=4)voiced=true
+  }
+  if(!voiced||high<low*1.15&&maxRate-minRate<.015)return
+  return audio.subarray(Math.max(0,first-640),last+640)
 }

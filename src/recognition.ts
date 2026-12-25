@@ -1,4 +1,5 @@
-import {classify,utterance} from './features'
+import type {RecognitionRound} from './recognitionLog'
+import {classify,utterance,speechRange} from './features'
 import cues from './commandCues.json'
 import {SenseVoice} from './sense'
 import {voiceLines,type Language} from './language'
@@ -23,12 +24,11 @@ export type Verdict={result:ReturnType<typeof classify>,heard?:string}
 export function transcript(raw:string,target:string):Verdict{
   const word=normalize(raw)
   if(word===target.toLowerCase()||homophones.includes(target)&&homophones.includes(word))return {result:'correct'}
-  // Only known complete words are eligible. Do not extract a word from a
-  // sentence, invent a spelling for a homophone, or expose raw transcription.
+  // The vocabulary controls grading and retry cues, never display text.
   const heard=display.get(word)
   return heard&&!homophones.includes(word)?{result:'other',heard}:{result:'unclear'}
 }
-export function nativeRepeat(audio:Float32Array,kind:number,language:Language,lesson?:string):Verdict{
+export function nativeRepeat(audio:Float32Array,kind:number,language:Language,lesson?:string,round?:RecognitionRound):Verdict{
   const index=lesson?classroom.indexOf(lesson):kind<4?kind:kind+4
   const pool=lesson?classroom.map(key=>bank[key]):templates[language].slice()
   const words=lesson?classroom.slice():labels[language].slice()
@@ -41,14 +41,33 @@ export function nativeRepeat(audio:Float32Array,kind:number,language:Language,le
     words.push(labels[opposite][index])
   }
   let heard:string|undefined
-  const result=classify(audio,pool,index,i=>{heard=words[i]})
+  const result=classify(audio,pool,index,i=>{heard=words[i]},round?.run)
+  if(heard)round?.text(heard)
   return {result,heard}
 }
 
-export async function senseRepeat(engine:SenseVoice,audio:Float32Array,target:string):Promise<Verdict>{
-  const segment=utterance(audio,false)
-  if(typeof segment==='string')return {result:segment}
-  return transcript(await engine.read(segment.clip),target)
+export function cleanText(raw:string){
+  const text=raw.replace(/<\|[^|]*?\|>/g,'').trim()
+  return /[\p{L}\p{N}]/u.test(text)?text:''
+}
+
+export async function senseRepeat(engine:SenseVoice,audio:Float32Array,target:string,round?:RecognitionRound):Promise<Verdict>{
+  const last=utterance(audio,false)
+  const full=speechRange(audio)
+  if(!full)return {result:typeof last==='string'?last:'unclear'}
+  // Reuse the original clip when only silence was trimmed. When a previous
+  // attempt exists, transcribe the whole input and grade only the final one.
+  const separate=typeof last!=='string'&&(
+    last.clip.byteOffset>full.byteOffset+1280 ||
+    full.byteOffset+full.byteLength>last.clip.byteOffset+last.clip.byteLength+1280)
+  const input=typeof last==='string'||separate?full:last.clip
+  round?.run()
+  const text=cleanText(await engine.read(input))
+  round?.text(text)
+  const result=typeof last==='string'?(last==='silent'?'quiet':last):
+    transcript(separate?cleanText(await engine.read(last.clip)):text,target).result
+  if(result==='correct'||!text)return {result}
+  return {result,heard:text}
 }
 
 // SenseVoice often transcribes a single direction as a common verb. Check
@@ -61,11 +80,14 @@ async function contextual(engine:SenseVoice,clip:Float32Array,key:keyof typeof c
   phrase.set(key==='边'?cue:clip,key==='边'?clip.length:cue.length)
   try{return normalize(await engine.read(phrase))}finally{phrase.fill(0)}
 }
-export async function senseCommand(engine:SenseVoice,audio:Float32Array,mandarinCave:boolean){
+export async function senseCommand(engine:SenseVoice,audio:Float32Array,mandarinCave:boolean,round?:RecognitionRound){
   const segment=utterance(audio,true)
   if(typeof segment==='string')return ''
   const {clip}=segment
-  const word=normalize(await engine.read(clip))
+  round?.run()
+  const raw=cleanText(await engine.read(clip))
+  round?.text(raw)
+  const word=normalize(raw)
   if(!mandarinCave||['左','右','跳','下滑'].includes(word))return word
   if(!/^[\u4e00-\u9fff]{1,2}$/.test(word))return ''
   const direction=await contextual(engine,clip,'往')

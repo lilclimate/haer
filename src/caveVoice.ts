@@ -1,3 +1,4 @@
+import type {RecognitionRound} from './recognitionLog'
 import templates from './caveCommands.json'
 import {classify} from './features'
 import {language} from './language'
@@ -16,10 +17,11 @@ export function caveHint(){
 
 // Keep the other language and map-only commands as negative examples.
 const pool=[...words.zh,...words.en].map(word=>templates[word])
-export function caveCommand(audio:Float32Array,distractors:number[][][][]){
+export function caveCommand(audio:Float32Array,distractors:number[][][][],round?:RecognitionRound,otherNames:string[]=[]){
   let key=''
   classify(audio,pool.concat(distractors),-1,index=>{
+    round?.text([...words.zh,...words.en,...otherNames][index])
     key=keys[index-(language==='zh'?0:4)]??''
-  })
+  },round?.run)
   return key
 }

@@ -403,3 +403,31 @@ H08、32 项逻辑测试、类型检查与单文件构建通过。本次未做�
 ### 真人试玩
 
 本次 L08、L14、L17、L27～L30、O12 真人试玩全部未执行，待真人验收。没有成人与 5～6 岁儿童的真实麦克风样本。需按 PRD 分方案、年龄、语言和场景对照同一基线，记录首次及两次内通过率、错词误通过率、口令漏判与误触发。另核实首次加载耗时和孩子能否读懂错词提示。
+
+## 2026-12-20 · v1.21 跟读完整转写与控制台识别日志
+
+### 本次实现
+
+- `src/features.ts`、`src/recognition.ts` 将跟读转写和成绩判定分开。用 16 kHz 录音的 20 毫秒窗口检查能量和过零率，过滤静音及明显噪声。转写不再受单词模板长度限制，仍使用原有约 8 秒收音窗口。若有改口，分别转写整轮和最后一次独立发音。只有后者用于判定，原生和口令仍沿用原规则。
+- `src/repeat.ts`、`src/style.css` 保留目标词，跟读未通过时展示清理控制标记后的有效原文。长文本换行并滚动，按纯文本显示，重试、切换或退出清除本轮内容。
+- `src/recognitionLog.ts`、`src/caveVoice.ts`、`src/sense.ts` 和上述识别入口统一记录每轮的方案、场景、目标、识别内容、匹配、状态和耗时。用同一 id 对应开始与结束，内部复核不单独记一轮。加载失败与推理故障分开，口令复核不输出拼接的提示。控制台含发言文字，分享截图前需注意隐私。
+- 更新 `package.json`、`tests/recognition120.mjs`、`tests/sense.mjs`、`tests/cave-voice.mjs` 和 [使用说明](README.md)。重新构建 [HTML](哈儿的移动城堡.html)，沿用同级 [sensevoice 目录](sensevoice/)。用 Python zipfile 打包 `output/haer-v1.21-offline.zip`，解压读取的 12 个文件均与工作区逐字节一致。
+
+### 自动化检查和修正
+
+执行 `node_modules/.bin/tsc --noEmit` 与 `node scripts/build.mjs` 通过。用 develop-web-game 的 Playwright 客户端在成品点击齿轮，推进 3 帧，核查截图与 state-0.json 的默认 native。下列脚本分项运行，结果及截图在 `output/voice121/`。测试使用断网 Chromium、模拟麦克风和合成录音，含指定模型返回值的分支测试。
+
+| 验收项 | 结果 | 命令与证据 |
+| --- | --- | --- |
+| L13、L14 | 部分通过 | `node tests/repeat-feedback.mjs`、`node tests/recognition120.mjs`、`node tests/recognition.mjs`。原生轻声、噪声、并列候选、回听及两种语言各 64 个采集词回归通过。未以实体设备覆盖不同音量、口音和噪声组合 |
+| L29 | 部分通过 | `node tests/sense.mjs --matrix`、`node tests/sense.mjs --banana`。六类入口两种方案 12 组错词、Apple 与 Banana、清除旧文字均通过。最初错误地要求一次确认只能解码一次，复习样本触发复核。改为同时检查实际解码和一对业务日志，重跑通过。未逐入口交叉覆盖全部难分候选和重试组合 |
+| L31 | 专项通过 | `node tests/sense.mjs --matrix` 六类入口通过真实模型返回 i like bananas。`node tests/sense.mjs --full` 在水果跟读实测 computer、i like apple，均未误奖。注入长中英文本验证滚动、纯文本、重试和跳过。`node tests/sense.mjs --edges` 对六类入口各注入五种返回值，覆盖词表外词、中文、夹目标词、混合文字和改口。课堂切换界面语言后保留原文。`node tests/sense.mjs --corrections` 实际返回 apple train 和 train apple，分别按 train 失败、apple 通过，只奖一次 |
+| L32 | 专项通过 | `node tests/recognition120.mjs` 初测白噪声绕过过滤，改为先要求转写范围内存在人声特征。复测静音、短促冲击、持续音、白噪声均未调用模型，轻声、半词、断续和长录音按模拟结果验证转写与答对分离。修正改口测试按录音起点区分整轮和末段，避免静音边缘影响长度断言。空白、标记和纯标点无文字，原生并列不猜词 |
+| L33 | 部分通过 | `node tests/sense.mjs`、`node tests/sense.mjs --commands`、`node tests/cave-voice.mjs`、`node tests/sense.mjs --blocked` 及上述矩阵。两方案各八种场景检查日志，中文口令复核未混入提示。游泳时 jump 记录匹配成功，未起跳。未逐场景覆盖所有结果状态 |
+| L34 | 专项通过 | 上述 full、banana、commands、blocked 及默认脚本覆盖过滤、加载失败、推理中断、加载中跳过、切回原生、连点确认、回听、短按口令。每轮使用同一编号，耗时非负。核对日志字段、localStorage、sessionStorage 受控文本及页面请求，未见输出音频、另存测试转写或外发请求 |
+
+本机一次合成录音实测首次 computer 记录 2457 ms，随后 i like apple 记录 321 ms。首次含模型加载，单次数据不能代表其他设备的性能。未执行全量 175 条验收。
+
+### 真人试玩
+
+L13、L14、L29、L31～L34 真人试玩均未执行，待真人验收。本次没有成人和儿童的真实麦克风输入。需复核低音量、背景噪声、短促发音、长句及中英文混读，确认孩子能读懂反馈并操作重试。人声检测采用信号特征筛选，仍可能漏掉很短或很轻的声音。显示的是模型识别结果，不能保证逐字准确。L17、O12 真人对比状态不变。

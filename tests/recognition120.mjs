@@ -31,11 +31,44 @@ const two=new Float32Array(apple.length+wrong.length+16000)
 two.set(apple);two.set(wrong,apple.length+16000)
 assert.equal(await senseCommand(fail,two,false),'')
 assert.equal(nativeRepeat(two,3,'en').heard,'Train')
+let calls=0
 const last=await senseRepeat({read:async clip=>{
+  if(++calls===1){
+    assert(clip.length>wrong.length)
+    return '<|en|><|NEUTRAL|>Apple, then Train.'
+  }
   assert(clip.length<=wrong.length)
   assert.equal(clip.buffer,two.buffer)
   assert(clip.byteOffset>=apple.byteLength)
   return 'train'
 }},two,'Apple')
-assert.equal(last.heard,'Train')
+assert.deepEqual(last,{heard:'Apple, then Train.',result:'other'})
+assert.equal(calls,2)
 console.log('L14/L23/L26/L29: ties, language, full-word boundaries, silence and last attempt OK')
+for(const raw of ['Computer','I like Apple','我喜欢 Apple，也喜欢香蕉。','Ap','鲱鱼','<b>not markup</b>']){
+  const v=await senseRepeat({read:async()=>'<|zh|><|Speech|>  '+raw+'   '},wrong,'Apple')
+  assert.equal(v.heard,raw)
+  assert.notEqual(v.result,'correct')
+}
+for(const raw of ['','  ','…!?。','<|zh|><|HAPPY|><|Speech|> !','<|nospeech|>']){
+  const v=await senseRepeat({read:async()=>raw},wrong,'Apple')
+  assert.equal(v.heard,undefined)
+  assert.equal(v.result,'unclear')
+}
+const quiet=wrong.map(x=>x*.003)
+const partial=apple.slice(apple.findIndex(x=>Math.abs(x)>.015),apple.findIndex(x=>Math.abs(x)>.015)+2000)
+for(const clip of [quiet,partial,Float32Array.from({length:80000},(_,i)=>wrong[i%wrong.length])]){
+  const v=await senseRepeat({read:async()=> 'Apple'},clip,'Apple')
+  assert.equal(v.heard,'Apple')
+  assert.notEqual(v.result,'correct')
+}
+let seed=17
+const hiss=Float32Array.from({length:16000},()=>((seed=seed*16807%2147483647)/2147483647-.5)*.3)
+for(const clip of [hiss,hiss.slice(0,560),Float32Array.from({length:16000},(_,i)=>.05*Math.sin(i*.07))]){
+  await senseRepeat(fail,clip,'Apple')
+}
+const fixed=new Float32Array(two.length)
+fixed.set(wrong);fixed.set(apple,wrong.length+16000)
+const correction=await senseRepeat({read:async clip=>clip.byteOffset<wrong.byteLength?'Train Apple':'Apple'},fixed,'Apple')
+assert.equal(correction.result,'correct')
+console.log('L31/L32 complete text, mixed language, tags, quiet/partial speech, noise, corrections OK')

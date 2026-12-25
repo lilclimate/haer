@@ -3,7 +3,8 @@ import {collectionIpa} from './collectionIpa'
 import {commands,latest,pass,subjects,sentence,label,words,type Word} from './classroom'
 import data from './lessons.json'
 import {imageTag,hurdleStage} from './schoolView'
-import {names,icons} from './fruit'
+import {startRecognition} from './recognitionLog'
+import {names,icons,isBird,isFruit} from './fruit'
 import {language,t,type Copy} from './language'
 import {classify} from './features'
 import {SenseVoice} from './sense'
@@ -370,12 +371,17 @@ export function setupRepeat(host:HTMLElement,g:Journey,sound:Sound,settings:HTML
     const audio=samples.slice(0,used)
     stop()
     const token=++attempt
+    const scene=practice?{hunt:'课堂寻宝',review:'复习气球',fence:'动物跳栏'}[mode]:
+      isFruit(kind)?'水果跟读':isBird(kind)?'捕鸟跟读':'捕鱼跟读'
+    const target=practice?.en??t(names[kind])
+    const log=startRecognition(sense(),scene,target)
     try{
       if(sense())show('checking','准备中')
-      const verdict=sense()?await senseRepeat(engine,audio,practice?.en??t(names[kind]))
-        :nativeRepeat(audio,kind,language,practice?.en)
-      if(token!==attempt)return
+      const verdict=sense()?await senseRepeat(engine,audio,target,log)
+        :nativeRepeat(audio,kind,language,practice?.en,log)
+      if(token!==attempt)return log.cancel()
       const {result}=verdict
+      log.finish(result==='correct')
       if(verdict.heard)heard.dataset.word=verdict.heard
       if(result==='correct'){
         if(practice){
@@ -395,11 +401,15 @@ export function setupRepeat(host:HTMLElement,g:Journey,sound:Sound,settings:HTML
         } as const
         demonstrate=result==='other'
         if(result!=='silent')recording=audio
-        const feedback=message[result]
+        const feedback=verdict.heard?message.other:message[result]
         show('retry',feedback)
         sound.voice.say(feedback)
       }
-    }catch{if(token===attempt)failed()}finally{if(recording!==audio)audio.fill(0)}
+    }catch(error){
+      if(token!==attempt)return log.cancel()
+      log.fail(error)
+      failed()
+    }finally{if(recording!==audio)audio.fill(0)}
   }
   skip.onclick=()=>{if(practice&&mode==='fence')round();else finish()}
   box.oncancel=e=>{e.preventDefault();finish()}
@@ -525,7 +535,8 @@ export function setupRepeat(host:HTMLElement,g:Journey,sound:Sound,settings:HTML
   caveStatus.append(message,meterCopy)
   caveStatus.hidden=true
   host.append(caveStatus)
-  const distractors=data.library.filter(w=>w!=='jump'&&w!=='down').map(w=>bank[w])
+  const distractorNames=data.library.filter(w=>w!=='jump'&&w!=='down')
+  const distractors=distractorNames.map(w=>bank[w])
   retryCommand.onclick=()=>{
     commandFault.hidden=true
     feedback(text('请重新按住 V 说口令','Hold V to try again'))
@@ -553,17 +564,19 @@ export function setupRepeat(host:HTMLElement,g:Journey,sound:Sound,settings:HTML
     const audio=samples.slice(0,used)
     held=false;attempt++;stop();sound.quiet(false)
     const token=attempt,run=g.run,lang=language
+    if(!judge||blocked()||performance.now()-pressed<300){audio.fill(0);return}
+    const log=startRecognition(sense(),run?'山洞口令':'主地图口令',null)
     try{
-      if(!judge||blocked()||performance.now()-pressed<300)return
       let recognized=''
       if(sense()){
         pendingCommand=true
         feedback(t('准备中'))
-        recognized=await senseCommand(engine,audio,!!run&&lang==='zh')
-        if(token!==attempt||blocked()||run!==g.run||lang!==language)return
+        recognized=await senseCommand(engine,audio,!!run&&lang==='zh',log)
+        if(token!==attempt||blocked()||run!==g.run||lang!==language)return log.cancel()
       }
       if(g.run){
-        const key=sense()?caveTextCommand(recognized):caveCommand(audio,distractors)
+        const key=sense()?caveTextCommand(recognized):caveCommand(audio,distractors,log,distractorNames)
+        log.finish(!!key)
         if(key){
           result.textContent=''
           result.hidden=true
@@ -573,7 +586,11 @@ export function setupRepeat(host:HTMLElement,g:Journey,sound:Sound,settings:HTML
         return
       }
       let word=commands.includes(recognized)?recognized:''
-      if(!sense())classify(audio,data.library.map(c=>bank[c]),-1,i=>{if(commands.includes(data.library[i]))word=data.library[i]})
+      if(!sense())classify(audio,data.library.map(c=>bank[c]),-1,i=>{
+        log.text(data.library[i])
+        if(commands.includes(data.library[i]))word=data.library[i]
+      },log.run)
+      log.finish(!!word)
       if(word){
         g.command(word)
         const actions:Record<string,string>={fast:'助推开启',stop:'停下',jump:'跳一下',up:'起飞',down:'降落',open:'展开阳台',close:'收拢阳台'}
@@ -582,8 +599,9 @@ export function setupRepeat(host:HTMLElement,g:Journey,sound:Sound,settings:HTML
         feedback(t('没听清，再说一次吧'))
         sound.voice.say('没听清，再说一次吧')
       }
-    }catch{
-      if(token!==attempt||blocked()||run!==g.run)return
+    }catch(error){
+      if(token!==attempt||blocked()||run!==g.run)return log.cancel()
+      log.fail(error)
       result.hidden=true
       result.textContent=''
       commandFault.firstElementChild!.textContent=failure()

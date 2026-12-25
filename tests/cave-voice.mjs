@@ -12,6 +12,12 @@ try{
   p.on('pageerror',e=>errors.push(e))
   await p.addInitScript(()=>{
     window.requestAnimationFrame=()=>0
+    window.voiceLogs=[]
+    const print=console.info
+    console.info=(tag,row,...more)=>{
+      if(tag==='[语音识别]')voiceLogs.push(row)
+      print(tag,row,...more)
+    }
     localStorage['haer.travel.v1']=JSON.stringify({version:2,x:14,z:-68,travel:'walk',cards:[],moved:true})
     navigator.mediaDevices.getUserMedia=async()=>{
       if(window.deny)throw new DOMException('','NotAllowedError')
@@ -26,6 +32,7 @@ try{
     const file=dir+'/voice.aiff'
     execFileSync('say',['-v',/^[a-z]/i.test(word)?'Samantha':'Tingting','-r','155','-o',file,word])
     const clip=execFileSync('ffmpeg',['-loglevel','error','-i',file,'-ar','16000','-f','wav','pipe:1'])
+    const count=await p.evaluate(()=>voiceLogs.length)
     await key.down('v')
     await p.waitForTimeout(250)
     await step(20)
@@ -39,6 +46,14 @@ try{
     await p.waitForTimeout(200)
     await key.up('v')
     assert(await p.evaluate(()=>!dest.stream.getTracks()[0].enabled))
+    const rows=await p.evaluate(n=>voiceLogs.slice(n),count)
+    assert.equal(rows.length,2)
+    assert.equal(rows[0].id,rows[1].id)
+    assert.equal(rows[0].status,'开始识别')
+    assert.equal(rows[1].scene,'山洞口令')
+    assert.equal(rows[1].provider,'Native')
+    assert.equal(rows[1].target,null)
+    assert(rows[1].durationMs>=0)
     return step(0)
   }
   await p.goto(new URL('../哈儿的移动城堡.html',import.meta.url).href)
