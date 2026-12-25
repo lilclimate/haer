@@ -4,9 +4,9 @@ let sequence=0
 type Status='预筛过滤'|'识别完成'|'无有效结果'|'加载失败'|'识别故障'|'取消'
 
 // Keep the provider and scene of the submission, even if settings change.
-export function startRecognition(sense:boolean,scene:string,target:string|null){
+export function startRecognition(provider:'Native'|'SenseVoiceSmall'|'儿童版 Whisper',scene:string,target:string|null){
   const start=performance.now()
-  const info={id:++sequence,provider:sense?'SenseVoiceSmall':'Native',scene,target}
+  const info={id:++sequence,provider,scene,target}
   console.info('[语音识别]',{...info,status:'开始识别'})
   let executed=false,ended=false
   let recognized:string|null=null
@@ -20,7 +20,7 @@ export function startRecognition(sense:boolean,scene:string,target:string|null){
     text(value:string){recognized=value||null},
     finish(matched:boolean){
       if(!executed)return end('预筛过滤',null)
-      if(!sense&&matched&&target)recognized=target
+      if(provider==='Native'&&matched&&target)recognized=target
       end(recognized?'识别完成':'无有效结果',matched)
     },
     fail(error:unknown){end(error instanceof SenseLoadError?'加载失败':'识别故障',null)},

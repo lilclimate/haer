@@ -1,16 +1,18 @@
-# 哈儿的移动城堡 · v1.21
+# 哈儿的移动城堡 · v1.22
 
 用电脑双击 [哈儿的移动城堡.html](./哈儿的移动城堡.html) 就能玩。建议用支持 WebGL 2 的 Chrome 或 Edge，开启硬件加速。画面、中英文语音、音效、音乐和明信片都在文件里，游玩时无需联网或安装 Node.js。第一次点击或按键后开始播放声音。
 
 ## 选择语音识别方案
 
-复制游戏时，请将 HTML 和同级的 [sensevoice](sensevoice/) 文件夹一起带走。收到压缩包时先完整解压，再双击 HTML。首次使用也不必联网、启动语音对比页或安装模型。
+复制游戏时，请带上 HTML 和同级的 [sensevoice](sensevoice/)、[kid-whisper](kid-whisper/) 两个文件夹。收到压缩包时先完整解压，再双击 HTML。首次使用也不必联网、启动语音对比页或安装模型。
 
-点右上角齿轮，在「语音识别方案」里选择原生识别或 SenseVoiceSmall。默认使用原生识别，浏览器会记住选择。六类跟读和主地图、山洞口令一起切换。SenseVoiceSmall 第一次判断时要加载本机模型，看到「准备中」时请稍等。
+点右上角齿轮，在「语音识别方案」里选择原生识别、SenseVoiceSmall 或儿童版 Whisper。默认使用原生识别，浏览器会记住选择。六类跟读和主地图、山洞口令一起切换。
 
-跟读 Apple 时，原生识别只显示可靠匹配的错词。SenseVoiceSmall 检测到人声时尝试转写。未通过时会保留 Apple，并显示这轮录音的完整有效文字，例如“我听到的是 I like Apple”。词表外单词、中文和英文整句也能显示，长内容可滚动查看。句子里有 Apple 仍不能过关，停顿后改口以最后一次独立发音判定。没有有效文字时才按声音情况提示重读。
+选儿童版后，英文跟读和英文口令用儿童版 Whisper，中文跟读和山洞中文口令用 SenseVoiceSmall。中文界面下的英文课堂和主地图口令仍用儿童版 Whisper。首次使用或更换模型时，看到「准备中」请稍等。
 
-出现「暂时无法识别」时可重试或手动切换。口令重试需要重新按住 V 说话。若 SenseVoiceSmall 一直加载失败，请先检查模型目录是否完整。
+跟读 Apple 时，原生识别只显示可靠匹配的错词。SenseVoiceSmall 和儿童版 Whisper 检测到人声时尝试转写。未通过时会保留 Apple，并显示这轮录音的完整有效文字，例如“我听到的是 I like Apple”。词表外单词、中文和英文整句也能显示，长内容可滚动查看。句子里有 Apple 仍不能过关，停顿后改口以最后一次独立发音判定。没有有效文字时才按声音情况提示重读。
+
+出现「暂时无法识别」时可重试或手动切换。口令重试需要重新按住 V 说话。若一直加载失败，请检查两个目录是否完整。儿童版也需要 sensevoice 里的公共运行文件。
 
 ### 查看识别日志
 
@@ -115,6 +117,7 @@ node tests/reopen.mjs
 - 断网 Chromium 打开成品，测试键鼠、声音信号、相册、地图和续玩。四种走法的实机图是 `output/qa/` 下的 `walking.png`、`climb.png`、`swimming.png` 和 `flight.png`。同名 JSON 记录截图时的游戏状态。
 - `npm test` 包含 H01–H08。也可运行 `node tests/language.mjs` 单独检查语言包，或追加编号筛选场景，如 `node tests/language.mjs H03 H04`。截图保存在 `output/language/`。
 - 运行 `node tests/voice.mjs` 可单独复验 I01–I06，已包含在 `npm test` 中。普通构建直接使用内置语音，无需安装语音工具。
+- `npm run test:kid` 验证儿童版的语言分配、离线识别、反馈、故障和口令，使用合成音频和受控返回值。模型转换步骤见 [export-kid.py](scripts/export-kid.py)。
 - `npm run test:sense` 用断网 Chromium、合成音频验证两种识别方案，包含 macOS 的 `say` 和 FFmpeg 用例。浏览器完全关闭后重启的检查单独运行 `node tests/repeat-device.mjs`。普通构建使用现成的 [离线资源](sensevoice/NOTICE.txt)，重新打包模型时按 [打包脚本](scripts/pack-sense.mjs) 开头的说明准备发布包。
 - `npm run test:repeat` 单独运行跟读验收，使用虚拟输入和合成语音，不访问实体麦克风。截图在 `output/repeat/`。普通构建使用内置模板。仅重新生成样本时才需要在 macOS 上安装 FFmpeg，并依次执行 `node scripts/samples.mjs` 和 `node scripts/templates.mjs`。
 - 自由攀爬专项测试用键鼠操作离线成品，截图和对应状态保存在 `output/climb/`。

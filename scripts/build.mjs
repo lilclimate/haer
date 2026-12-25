@@ -9,6 +9,9 @@ const {outputFiles:[file]} = await build({
 for(const part of ['runtime',...Array.from({length:8},(_,i)=>'model-'+i)]){
   await access('sensevoice/'+part+'.js')
 }
+for(const part of ['manifest',...Array.from({length:16},(_,i)=>'model-'+i)]){
+  await access('kid-whisper/'+part+'.js')
+}
 const css=await readFile('src/style.css','utf8')
 const license=await readFile('node_modules/three/LICENSE','utf8')
 const html=`<!doctype html>

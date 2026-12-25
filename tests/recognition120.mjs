@@ -72,3 +72,15 @@ fixed.set(wrong);fixed.set(apple,wrong.length+16000)
 const correction=await senseRepeat({read:async clip=>clip.byteOffset<wrong.byteLength?'Train Apple':'Apple'},fixed,'Apple')
 assert.equal(correction.result,'correct')
 console.log('L31/L32 complete text, mixed language, tags, quiet/partial speech, noise, corrections OK')
+// A Mandarin confirmation must only veto a translated answer. Its prompt
+// and output never replace the original transcript or generate a new round.
+for(const [confirmation,result] of [['请 苹果','other'],['請，蘋果','other'],['please apple','correct']]){
+  const replies=['apple',confirmation]
+  const logged=[]
+  const verdict=await senseRepeat({kid:true,read:async()=>replies.shift()},apple,'Apple',
+    {run(){},text:value=>logged.push(value)},confirmation.includes('蘋')?'蘋果':'苹果')
+  assert.equal(verdict.result,result)
+  assert.deepEqual(logged,['apple'])
+  assert.equal(replies.length,0)
+}
+console.log('L26/L35 translation check and original transcript OK')

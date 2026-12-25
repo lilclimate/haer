@@ -1,0 +1,12 @@
+Haer v1.22 offline English speech model
+
+Checkpoint: aadel4/kid-whisper-small-myst_cslu
+https://huggingface.co/aadel4/kid-whisper-small-myst_cslu/tree/94b6bf0f493543cbca0a2a45c4afa1048134a447
+The game uses the voice-lab checkpoint converted to ONNX, with dynamic
+INT8 MatMul quantization and gzip/base64 packaging for local file access.
+See scripts/export-kid.py and scripts/pack-kid.mjs.
+
+Whisper architecture and multilingual tokens: OpenAI Whisper (WHISPER-LICENSE).
+Runtime: sherpa-onnx 2.0.4 (Apache-2.0, see ../sensevoice/LICENSE and NOTICE.txt).
+The runtime file table was adapted for the encoder, decoder and vocabulary.
+The shared WebAssembly binary is loaded from ../sensevoice/runtime.js.

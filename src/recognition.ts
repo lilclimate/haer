@@ -51,7 +51,7 @@ export function cleanText(raw:string){
   return /[\p{L}\p{N}]/u.test(text)?text:''
 }
 
-export async function senseRepeat(engine:SenseVoice,audio:Float32Array,target:string,round?:RecognitionRound):Promise<Verdict>{
+export async function senseRepeat(engine:SenseVoice,audio:Float32Array,target:string,round?:RecognitionRound,translation?:string):Promise<Verdict>{
   const last=utterance(audio,false)
   const full=speechRange(audio)
   if(!full)return {result:typeof last==='string'?last:'unclear'}
@@ -66,18 +66,26 @@ export async function senseRepeat(engine:SenseVoice,audio:Float32Array,target:st
   round?.text(text)
   const result=typeof last==='string'?(last==='silent'?'quiet':last):
     transcript(separate?cleanText(await engine.read(last.clip)):text,target).result
+  // The English decoder can translate a Mandarin answer into the target.
+  // Check only apparent matches, using the same worker and a neutral cue.
+  // A cue can veto a match, never grant one or enter the transcript/log.
+  if(engine.kid&&translation&&result==='correct'&&typeof last!=='string'){
+    const check=await contextual(engine,last.clip,'请',4000)
+    const answer=check.replace(/^[请請][，,。]?/,'').replace(/\s/g,'')
+    if(answer===translation)return {result:'other',heard:text}
+  }
   if(result==='correct'||!text)return {result}
   return {result,heard:text}
 }
 
 // SenseVoice often transcribes a single direction as a common verb. Check
 // the same isolated sound in two short phrases. Neither cue names an action.
-async function contextual(engine:SenseVoice,clip:Float32Array,key:keyof typeof cues){
+async function contextual(engine:SenseVoice,clip:Float32Array,key:keyof typeof cues,gap=0){
   const bytes=Uint8Array.from(atob(cues[key]),x=>x.charCodeAt(0))
   const cue=Float32Array.from(new Int16Array(bytes.buffer),n=>n/32767)
-  const phrase=new Float32Array(cue.length+clip.length)
+  const phrase=new Float32Array(cue.length+gap+clip.length)
   phrase.set(key==='边'?clip:cue)
-  phrase.set(key==='边'?cue:clip,key==='边'?clip.length:cue.length)
+  phrase.set(key==='边'?cue:clip,(key==='边'?clip.length:cue.length)+gap)
   try{return normalize(await engine.read(phrase))}finally{phrase.fill(0)}
 }
 export async function senseCommand(engine:SenseVoice,audio:Float32Array,mandarinCave:boolean,round?:RecognitionRound){

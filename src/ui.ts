@@ -105,7 +105,7 @@ export function createUI(host:HTMLElement,g:Journey,sound:Sound,render:()=>void)
     </label>
     <button class="paper" id="refill" hidden><span></span><b aria-hidden="true"></b></button>
     <label id="voice-setting"><span></span><select id="recognizer">
-      <option value="native"></option><option value="sense">SenseVoiceSmall</option>
+      <option value="native"></option><option value="sense">SenseVoiceSmall</option><option value="kid"></option>
     </select></label>
     <label id="repeat-setting"><span></span><input id="repeat-enabled" type="checkbox" checked></label>
     <label id="reward-setting"><span></span><input id="reward-enabled" type="checkbox" checked></label>
@@ -269,6 +269,7 @@ export function createUI(host:HTMLElement,g:Journey,sound:Sound,render:()=>void)
     el('reward-rate').querySelector('span')!.textContent=t('能量恢复比例')
     el('repeat-setting').querySelector('span')!.textContent=t('采集后跟读')
     el('voice-setting').querySelector('span')!.textContent=language==='zh'?'语音识别方案':'Speech recognition'
+    el('recognizer').querySelector('option[value="kid"]')!.textContent=language==='zh'?'儿童版 Whisper':'Whisper for Kids'
     el('recognizer').querySelector('option')!.textContent=language==='zh'?'原生识别':'Native'
     el('settings-title').textContent=t('设置')
     settings.querySelector('legend')!.textContent=t('语言')

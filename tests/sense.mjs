@@ -6,7 +6,10 @@ import {readFileSync,mkdirSync} from 'node:fs'
 const file=new URL('../哈儿的移动城堡.html',import.meta.url).href
 const clips=JSON.parse(readFileSync('src/lessons.json')).clips
 const mic=(lang,n)=>readFileSync('tests/audio/'+lang+n+'.mp3','base64')
-const dir='output/voice121'
+const kid=process.argv.includes('--kid')
+const model=kid?'kid':'sense'
+const provider=kid?'儿童版 Whisper':'SenseVoiceSmall'
+const dir=kid?'output/voice122':'output/voice121'
 mkdirSync(dir,{recursive:true})
 const b=await chromium.launch({args:['--enable-unsafe-swiftshader']})
 const p=await b.newPage({offline:true,locale:'en-US',viewport:{width:960,height:720}})
@@ -29,10 +32,12 @@ await p.addInitScript(()=>{
     if(tag==='[语音识别]')roundLogs.push(structuredClone(row))
     print(tag,row,...more)
   }
+  window.loadedModels=[]
   window.inferences=0
   window.decodes=[]
   const send=Worker.prototype.postMessage
   Worker.prototype.postMessage=function(data,...args){
+    if(data?.source)loadedModels.push(data.kid?'儿童版 Whisper':'SenseVoiceSmall')
     if(data instanceof Float32Array){
       window.inferences++
       this.addEventListener('message',e=>{if(typeof e.data==='string'){window.lastSyntheticResult=e.data;decodes.push(e.data)}},{once:true})
@@ -43,7 +48,7 @@ await p.addInitScript(()=>{
 })
 const click=id=>p.evaluate(id=>document.getElementById(id).click(),id)
 const wait=async state=>{
-  await p.waitForFunction(s=>document.querySelector('#repeat').dataset.state===s,state,{polling:60,timeout:16000})
+  await p.waitForFunction(s=>document.querySelector('#repeat').dataset.state===s,state,{polling:60,timeout:36000})
 }
 const feed=async bytes=>{
   await p.evaluate(async b=>{
@@ -95,12 +100,12 @@ const checkPair=async(scene,provider,status,matched)=>{
   return end
 }
 function synthetic(word){
-  const wav=dir+'/sentence.aiff'
+  const wav=dir+'/sentence-'+process.pid+'.aiff'
   execFileSync('say',['-v','Samantha','-r','155','-o',wav,word])
   return execFileSync('ffmpeg',['-loglevel','error','-i',wav,'-ar','16000','-f','wav','pipe:1']).toString('base64')
 }
 async function corrections(){
- await open();await choose('sense');await pick()
+ await open();await choose(model);await pick()
  const before=(await read()).boost.percent
  for(const [first,last] of [[3,4],[4,3]]){
    const offset=await p.evaluate(()=>decodes.length)
@@ -108,10 +113,10 @@ async function corrections(){
    await feed(mic('en',first))
    await p.waitForTimeout(520)
    await submit(mic('en',last),last===3?'win':'retry')
-   const row=await checkPair('水果跟读','SenseVoiceSmall','识别完成',last===3)
+   const row=await checkPair('水果跟读',provider,'识别完成',last===3)
    assert.equal((await logs()).length,count+2)
    const outputs=await p.evaluate(i=>decodes.slice(i),offset)
-   assert.equal(outputs.length,2)
+   assert.equal(outputs.length,kid&&last===3?3:2)
    assert.equal(row.recognized,outputs[0].trim())
    console.log('full audio, last attempt:',outputs)
    if(last===4){
@@ -126,7 +131,7 @@ async function blockedJump(){
    sessionStorage.seed=JSON.stringify({version:2,x:0,z:600,travel:'swim',energy:40,moved:true,cards:[]})
  })
  await p.reload();await open()
- for(const scheme of ['native','sense']){
+ for(const scheme of ['native',model]){
    await choose(scheme)
    for(const bytes of [null,clips.jump]){
      const count=(await logs()).length
@@ -134,7 +139,7 @@ async function blockedJump(){
      if(bytes)await feed(bytes)
      await p.keyboard.up('v')
      await p.waitForFunction(n=>roundLogs.length>=n+2,count,{polling:50,timeout:20000})
-     const row=await checkPair('主地图口令',scheme==='sense'?'SenseVoiceSmall':'Native',bytes?'识别完成':'预筛过滤',bytes?true:null)
+     const row=await checkPair('主地图口令',scheme!=='native'?provider:'Native',bytes?'识别完成':'预筛过滤',bytes?true:null)
      assert.equal(row.recognized?.toLowerCase()??null,bytes?'jump':null)
      assert.equal((await read()).travel,'swim')
      if(bytes)assert.match((await read()).note,/ground|land|地面|地上/i)
@@ -158,14 +163,14 @@ async function controlledResponses(){
 }
 async function fullText(){
  await open()
- await p.keyboard.press('v')
- await choose('sense')
+ await p.evaluate(()=>{for(const type of ['keydown','keyup'])window.dispatchEvent(new KeyboardEvent(type,{code:'KeyV'}))})
+ await choose(model)
  await pick()
  assert.equal((await logs()).length,0)
  const energy=(await read()).boost.percent
  await p.evaluate(()=>{const a=document.querySelector('#answer');a.click();a.click()})
  await wait('retry')
- await checkPair('水果跟读','SenseVoiceSmall','预筛过滤',null)
+ await checkPair('水果跟读',provider,'预筛过滤',null)
  assert.equal((await logs()).length,2)
  assert.equal(await p.evaluate(()=>inferences),0)
  const retry=async()=>{
@@ -176,7 +181,7 @@ async function fullText(){
  for(const phrase of ['Computer','I like Apple']){
    const offset=await p.evaluate(()=>decodes.length)
    await submit(synthetic(phrase),'retry')
-   const row=await checkPair('水果跟读','SenseVoiceSmall','识别完成',false)
+   const row=await checkPair('水果跟读',provider,'识别完成',false)
    console.log('real model',row)
    assert.equal(row.recognized,await p.evaluate(i=>decodes[i].trim(),offset))
    assert.equal((await heard()),'I heard '+row.recognized)
@@ -195,14 +200,14 @@ async function fullText(){
    await p.evaluate(v=>window.mockText=v,value)
    await submit(mic('en',4),'retry')
    if(value.includes('world')){
-     const r=await checkPair('水果跟读','SenseVoiceSmall','识别完成',false)
+     const r=await checkPair('水果跟读',provider,'识别完成',false)
      assert.equal(r.recognized,long)
      assert.equal(await heard(),'I heard '+long)
      assert(await p.evaluate(()=>{const e=document.querySelector('#heard-word');return !e.childElementCount&&e.scrollHeight>e.clientHeight}))
      await shot('long')
      await retry()
    }else{
-     const r=await checkPair('水果跟读','SenseVoiceSmall','无有效结果',false)
+     const r=await checkPair('水果跟读',provider,'无有效结果',false)
      assert.equal(r.recognized,null)
      assert.equal(await heard(),'')
    }
@@ -211,7 +216,7 @@ async function fullText(){
  assert(!await p.evaluate(()=>[localStorage,sessionStorage].some(store=>JSON.stringify(store).includes('world</b>'))))
  const n=(await logs()).length
  await choose('native')
- await p.keyboard.press('v')
+ await p.evaluate(()=>{for(const type of ['keydown','keyup'])window.dispatchEvent(new KeyboardEvent(type,{code:'KeyV'}))})
  assert.equal((await logs()).length,n)
  await p.keyboard.down('v');await p.waitForTimeout(400);await feed(clips.fast);await p.keyboard.up('v')
  await checkPair('主地图口令','Native','识别完成',true)
@@ -220,17 +225,18 @@ async function fullText(){
 async function commands(){
  const results=[]
  for(const lang of ['zh','en']){
-   await p.evaluate(lang=>{
+   const caveProvider=lang==='zh'?'SenseVoiceSmall':provider
+   await p.evaluate(({lang,model})=>{
      sessionStorage.seed=JSON.stringify({version:2,x:14,z:-68,travel:'walk',cards:[],moved:true})
      localStorage['haer.language.v1']=lang
-     localStorage['haer.recognizer.v1']='sense'
-   },lang)
+     localStorage['haer.recognizer.v1']=model
+   },{lang,model})
    await p.reload();await open()
    const tick=ms=>p.evaluate(ms=>advanceTime(ms),ms)
    const speak=async bytes=>{
+     const start=(await logs()).length
      await p.keyboard.down('v');await p.waitForTimeout(410);await feed(bytes);await p.keyboard.up('v')
-     await p.waitForFunction(()=>!['准备中','Getting ready…'].includes(document.querySelector('#command-result').textContent)||
-       !document.querySelector('#command-fault').hidden,null,{polling:60,timeout:16000})
+     await p.waitForFunction(start=>roundLogs.length===start+2,start,{polling:60,timeout:36000})
      await tick(0)
      return (await read()).run
    }
@@ -238,19 +244,19 @@ async function commands(){
      await p.evaluate(()=>{const append=document.head.append.bind(document.head)
        document.head.append=(s,...rest)=>s.src?.endsWith('sensevoice/runtime.js')?s.onerror():append(s,...rest)})
      await speak(clips.fast)
-     await checkPair('主地图口令','SenseVoiceSmall','加载失败',null)
+     await checkPair('主地图口令',provider,'加载失败',null)
      assert(await p.isVisible('#command-fault'))
      assert.equal((await read()).boost.enabled,false)
      await p.evaluate(()=>document.querySelector('#command-fault button').click())
-     assert.equal((await read()).recognition,'sense')
+     assert.equal((await read()).recognition,model)
      await speak(clips.fast)
      await p.evaluate(()=>document.querySelector('#command-fault button:last-child').click())
      assert.equal((await read()).recognition,'native')
-     await p.reload();await open();await choose('sense')
+     await p.reload();await open();await choose(model)
      console.log('map load fault, retry and manual switch OK')
    }
    await speak(clips.fast)
-   await checkPair('主地图口令','SenseVoiceSmall','识别完成',true)
+   await checkPair('主地图口令',provider,'识别完成',true)
    assert((await read()).boost.enabled)
    await p.keyboard.press('e');await tick(0)
    const terms=lang==='zh'?['Left','左','右','跳','下滑']:['左','Left','Right','Jump','Down']
@@ -262,7 +268,7 @@ async function commands(){
      const n=(await logs()).length
      const run=await speak(bytes)
      assert.equal((await logs()).length,n+2)
-     const row=await checkPair('山洞口令','SenseVoiceSmall','识别完成',i!==0)
+     const row=await checkPair('山洞口令',caveProvider,'识别完成',i!==0)
      assert.doesNotMatch(row.recognized,/往|边|请/)
      const ok=[run.lane===before.lane&&!run.action,run.lane===before.lane-1,run.lane===before.lane+1,run.action==='ArrowUp',run.action==='ArrowDown'][i]
      console.log(lang,word,ok?'OK':'MISS',run.lane,run.action,await p.evaluate(()=>window.lastSyntheticResult))
@@ -284,7 +290,7 @@ async function commands(){
    await p.evaluate(()=>window.fail=true)
    const before=(await read()).run
    const run=await speak(clips.jump)
-   await checkPair('山洞口令','SenseVoiceSmall','识别故障',null)
+   await checkPair('山洞口令',caveProvider,'识别故障',null)
    assert(await p.isVisible('#command-fault'))
    assert.equal(run.lane,before.lane)
    assert.equal(run.action,before.action)
@@ -308,7 +314,7 @@ async function scenes(){
  }
  for(const [scene,seed] of Object.entries(cases)){
    if(process.env.SCENES&&!process.env.SCENES.split(',').includes(scene))continue
-   for(const engine of process.argv.includes('--edges')?['sense']:['native','sense']){
+   for(const engine of kid?['kid']:process.argv.includes('--edges')?['sense']:['native','sense']){
      if(process.env.ENGINE&&process.env.ENGINE!==engine)continue
      await p.evaluate(({seed,engine})=>{
        sessionStorage.seed=JSON.stringify({version:2,travel:'walk',energy:40,moved:true,cards:[],...seed})
@@ -333,7 +339,7 @@ async function scenes(){
          },{value,i})
          if(i===4){await feed(mic('en',3));await p.waitForTimeout(520)}
          await submit(mic('en',4),'retry')
-         const row=await checkPair(labels[scene],'SenseVoiceSmall','识别完成',false)
+         const row=await checkPair(labels[scene],provider,'识别完成',false)
          assert.equal(row.recognized,value)
          assert.equal((await logs()).length,2*(i+1))
          assert((await heard()).endsWith(value))
@@ -347,17 +353,17 @@ async function scenes(){
      }
      const wrong=target==='dog'?'robot':'dog'
      await submit(lesson?clips[wrong]:mic('en',4),'retry')
-     assert.equal((await heard()).toLowerCase(),'i heard '+(lesson?wrong:'train'),scene+engine)
+     assert.equal((await heard()).toLowerCase().replace(/[.!?]$/,''),'i heard '+(lesson?wrong:'train'),scene+engine)
      const calls=await p.evaluate(()=>inferences)
      assert(engine==='native'?calls===0:calls===1||calls===2)
      assert.equal((await logs()).length,2)
-     const row=await checkPair(labels[scene],engine==='sense'?'SenseVoiceSmall':'Native','识别完成',false)
+     const row=await checkPair(labels[scene],engine==='native'?'Native':provider,'识别完成',false)
      assert.equal(row.target.toLowerCase(),target)
      assert.equal('I heard '+row.recognized,await heard())
-     if(engine==='sense'){
+     if(engine!=='native'){
        await p.waitForTimeout(510);await click('answer')
        await submit(sentence,'retry')
-       const full=await checkPair(labels[scene],'SenseVoiceSmall','识别完成',false)
+       const full=await checkPair(labels[scene],provider,'识别完成',false)
        console.log(scene,full.recognized)
        assert.equal(full.recognized,await p.evaluate(i=>decodes[i].trim(),calls))
        assert.equal((await logs()).length,4)
@@ -371,9 +377,98 @@ async function scenes(){
    }
  }
 }
+async function kidInterruption(){
+ assert(kid)
+ await open();await choose('kid');await pick()
+ const energy=(await read()).boost.percent
+ await p.evaluate(()=>{
+   const append=document.head.append.bind(document.head)
+   document.head.append=(s,...rest)=>{
+     if(!s.src?.endsWith('kid-whisper/manifest.js'))return append(s,...rest)
+     document.head.append=append
+     s.onerror()
+   }
+ })
+ await submit(mic('en',3),'fault')
+ await checkPair('水果跟读',provider,'加载失败',null)
+ assert.equal(await p.evaluate(()=>inferences),0)
+ await click('answer')
+ await submit(mic('zh',3),'retry')
+ assert.equal((await logs()).at(-1).provider,provider)
+ assert.equal((await read()).boost.percent,energy)
+ assert.deepEqual(await p.evaluate(()=>loadedModels),[provider])
+ await p.waitForTimeout(510);await click('answer');await wait('listen')
+ await feed(mic('en',3))
+ await p.evaluate(()=>{
+   document.querySelector('#answer').click()
+   document.querySelector('#skip').click()
+ })
+ await p.waitForFunction(()=>roundLogs.length===6,null,{polling:50})
+ await checkPair('水果跟读',provider,'取消',null)
+ assert.equal(await p.isVisible('#repeat'),false)
+ assert.equal((await read()).boost.percent,energy)
+ assert.equal((await read()).recognition,'kid')
+ console.log('L30/L34/L35 missing manifest, retry, wrong language, cancellation OK')
+}
+async function kidRoutes(){
+ assert(kid)
+ await open()
+ assert.equal((await read()).recognition,'native')
+ for(const value of ['kid','sense','kid','native','sense','native','kid']){
+   await choose(value)
+   assert.equal((await read()).recognition,value)
+ }
+ await click('gear')
+ assert.equal(await p.locator('#recognizer option').count(),3)
+ assert.equal(await p.textContent('#recognizer option:checked'),'Whisper for Kids')
+ await shot('settings-en')
+ await click('close-settings')
+ for(const lang of ['en','zh']){
+   if(lang==='zh'){
+     await click('gear');await click('lang-zh')
+     assert.equal(await p.textContent('#recognizer option:checked'),'儿童版 Whisper')
+     await shot('settings-zh');await click('close-settings')
+   }
+   await p.reload();await open()
+   assert.equal((await read()).recognition,'kid')
+   await pick()
+   const actual=lang==='en'?provider:'SenseVoiceSmall'
+   const energy=(await read()).boost.percent
+   await p.evaluate(()=>window.fail=true)
+   await submit(mic(lang,3),'fault')
+   await checkPair('水果跟读',actual,'识别故障',null)
+   assert.equal((await read()).boost.percent,energy)
+   const message=await p.textContent('#repeat p')
+   assert.match(message,/Whisper/)
+   if(lang==='zh')assert.match(message,/SenseVoiceSmall/)
+   await shot('fault-'+lang)
+   await p.evaluate(()=>window.fail=false)
+   await click('answer')
+   await submit(mic(lang,3),'win')
+   const row=await checkPair('水果跟读',actual,'识别完成',true)
+   assert.equal(row.target,lang==='en'?'Apple':'苹果')
+   assert.equal((await logs()).length,4)
+   assert.ok(Math.abs((await read()).boost.percent-energy-20)<.01)
+   assert.equal((await read()).recognition,'kid')
+   assert.deepEqual(await p.evaluate(()=>loadedModels),[actual,actual])
+   console.log('L35 fault and retry',row)
+   await p.keyboard.press('Escape')
+ }
+ // Same page: Chinese collection -> English map command, no settings change.
+ await p.keyboard.down('v');await p.waitForTimeout(420);await feed(clips.jump);await p.keyboard.up('v')
+ await p.waitForFunction(()=>roundLogs.length===6,null,{polling:50,timeout:36000})
+ const row=await checkPair('主地图口令',provider,'识别完成',true)
+ assert.equal(row.recognized.toLowerCase(),'jump')
+ assert.deepEqual(await p.evaluate(()=>loadedModels),['SenseVoiceSmall','SenseVoiceSmall',provider])
+ await p.reload()
+ assert.equal((await read()).recognition,'kid')
+ console.log('L35 same-session change and restart OK')
+}
 try{
  await p.goto(file)
- if(process.argv.includes('--corrections'))await corrections()
+ if(process.argv.includes('--routes'))await kidRoutes()
+ else if(process.argv.includes('--interrupt'))await kidInterruption()
+ else if(process.argv.includes('--corrections'))await corrections()
  else if(process.argv.includes('--blocked'))await blockedJump()
  else if(process.argv.includes('--full'))await fullText()
  else if(process.argv.includes('--banana')){
@@ -477,7 +572,7 @@ try{
  }
  assert.deepEqual(errors,[])
 }catch(e){
- console.error(errors,await p.evaluate(()=>[document.querySelector('#repeat').innerText,document.querySelector('#command-result').textContent,inferences]))
+ console.error(errors,await logs(),await p.evaluate(()=>[document.querySelector('#repeat').innerText,document.querySelector('#command-result').textContent,inferences]))
  await shot('failure')
  throw e
 }finally{await b.close()}

@@ -51,7 +51,7 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 const profile=mkdtempSync(join(tmpdir(),'haer-repeat-'))
 try{
-  for(const expected of [true,false,true]){
+  for(const [expected,current,next] of [[true,'native','sense'],[false,'sense','kid'],[true,'kid','native'],[false,'native','native']]){
     const context=await chromium.launchPersistentContext(profile,{offline:true,locale:'zh-CN',
       args:['--enable-unsafe-swiftshader','--use-fake-device-for-media-stream']})
     try{
@@ -60,14 +60,14 @@ try{
       await p.goto(new URL('../哈儿的移动城堡.html',import.meta.url).href)
       await p.evaluate(()=>document.querySelector('#gear').click())
       assert.equal(await p.isChecked('#repeat-enabled'),expected)
-      assert.equal(await p.inputValue('#recognizer'),expected?'native':'sense')
+      assert.equal(await p.inputValue('#recognizer'),current)
       await p.evaluate(value=>{
         const select=document.querySelector('#recognizer')
         select.value=value
         select.dispatchEvent(new Event('change'))
-      },expected?'sense':'native')
+      },next)
       await p.evaluate(()=>document.querySelector('#repeat-enabled').click())
     }finally{await context.close()}
   }
-  console.log('L01/L27 persistent repeat on/off/on and native/sense/native OK')
+  console.log('L01/L27 persistent repeat on/off/on/off and native/sense/kid/native OK')
 }finally{rmSync(profile,{recursive:true,force:true})}

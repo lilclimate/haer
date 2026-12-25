@@ -6,6 +6,7 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "check": "tsc --noEmit",
+    "test:kid": "node tests/sense.mjs --kid --routes && node tests/sense.mjs --kid --interrupt && node tests/sense.mjs --kid --full && node tests/sense.mjs --kid --corrections && node tests/sense.mjs --kid --blocked && node tests/sense.mjs --kid --matrix && node tests/sense.mjs --kid --edges && node tests/sense.mjs --kid --commands",
     "test:sense": "node tests/recognition120.mjs && node tests/sense.mjs && node tests/sense.mjs --full && node tests/sense.mjs --corrections && node tests/sense.mjs --blocked && node tests/sense.mjs --banana && node tests/sense.mjs --matrix && node tests/sense.mjs --edges && node tests/sense.mjs --commands",
     "test:recognition": "node tests/recognition.mjs && node tests/repeat.mjs --corrections",
     "test:repeat": "node tests/collection-guide.mjs && node tests/repeat-device.mjs && node tests/repeat.mjs && node tests/repeat-feedback.mjs",

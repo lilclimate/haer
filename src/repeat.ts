@@ -67,11 +67,24 @@ export function setupRepeat(host:HTMLElement,g:Journey,sound:Sound,settings:HTML
     <footer><button class="paper" id="answer"></button><button id="skip"></button></footer>`
   host.append(box)
   const selector=settings.querySelector<HTMLSelectElement>('#recognizer')!
-  const engine=new SenseVoice()
+  let engine=new SenseVoice()
   const engineKey='haer.recognizer.v1'
-  try{if(localStorage.getItem(engineKey)==='sense')selector.value='sense'}catch{/* session only */}
-  const sense=()=>selector.value==='sense'
-  const engineName=()=>sense()?'SenseVoiceSmall':text('原生识别','Native')
+  try{
+    const saved=localStorage.getItem(engineKey)
+    if(saved==='sense'||saved==='kid')selector.value=saved
+  }catch{/* session only */}
+  const engineName=()=>selector.value==='kid'?text('儿童版 Whisper','Whisper for Kids'):
+    selector.value==='sense'?'SenseVoiceSmall':text('原生识别','Native')
+  // Route by the task, never by UI locale or by what the child actually said.
+  function route(english:boolean){
+    if(selector.value==='native')return 'Native'
+    const kid=selector.value==='kid'&&english
+    if(engine.kid!==kid){
+      engine.stop()
+      engine=new SenseVoice(kid)
+    }
+    return kid?'儿童版 Whisper':'SenseVoiceSmall'
+  }
   const heard=box.querySelector<HTMLElement>('#heard-word')!
   const change=box.querySelector<HTMLButtonElement>('#switch-recognition')!
   const commandFault=document.createElement('div')
@@ -89,12 +102,12 @@ export function setupRepeat(host:HTMLElement,g:Journey,sound:Sound,settings:HTML
   }
   selector.onchange=selectEngine
   function toggle(){
-    selector.value=sense()?'native':'sense'
+    selector.value=selector.value==='native'?'sense':'native'
     selectEngine()
   }
   change.onclick=()=>{toggle();void begin(true)}
-  const switchLabel=()=>text('切换到 ','Switch to ')+(sense()?text('原生识别','Native'):'SenseVoiceSmall')
-  const failure=()=>engineName()+' · '+t('暂时无法识别')
+  const switchLabel=()=>text('切换到 ','Switch to ')+(selector.value!=='native'?text('原生识别','Native'):'SenseVoiceSmall')
+  const failure=()=>engineName()+(selector.value==='kid'&&!engine.kid?' (SenseVoiceSmall)':'')+' · '+t('暂时无法识别')
   function repeatDetails(){
     const fault=box.dataset.state==='fault'
     change.hidden=!fault
@@ -374,10 +387,11 @@ export function setupRepeat(host:HTMLElement,g:Journey,sound:Sound,settings:HTML
     const scene=practice?{hunt:'课堂寻宝',review:'复习气球',fence:'动物跳栏'}[mode]:
       isFruit(kind)?'水果跟读':isBird(kind)?'捕鸟跟读':'捕鱼跟读'
     const target=practice?.en??t(names[kind])
-    const log=startRecognition(sense(),scene,target)
+    const provider=route(!!practice||language==='en')
+    const log=startRecognition(provider,scene,target)
     try{
-      if(sense())show('checking','准备中')
-      const verdict=sense()?await senseRepeat(engine,audio,target,log)
+      if(provider!=='Native')show('checking','准备中')
+      const verdict=provider!=='Native'?await senseRepeat(engine,audio,target,log,practice?.zh??names[kind])
         :nativeRepeat(audio,kind,language,practice?.en,log)
       if(token!==attempt)return log.cancel()
       const {result}=verdict
@@ -565,17 +579,18 @@ export function setupRepeat(host:HTMLElement,g:Journey,sound:Sound,settings:HTML
     held=false;attempt++;stop();sound.quiet(false)
     const token=attempt,run=g.run,lang=language
     if(!judge||blocked()||performance.now()-pressed<300){audio.fill(0);return}
-    const log=startRecognition(sense(),run?'山洞口令':'主地图口令',null)
+    const provider=route(!run||lang==='en')
+    const log=startRecognition(provider,run?'山洞口令':'主地图口令',null)
     try{
       let recognized=''
-      if(sense()){
+      if(provider!=='Native'){
         pendingCommand=true
         feedback(t('准备中'))
         recognized=await senseCommand(engine,audio,!!run&&lang==='zh',log)
         if(token!==attempt||blocked()||run!==g.run||lang!==language)return log.cancel()
       }
       if(g.run){
-        const key=sense()?caveTextCommand(recognized):caveCommand(audio,distractors,log,distractorNames)
+        const key=provider!=='Native'?caveTextCommand(recognized):caveCommand(audio,distractors,log,distractorNames)
         log.finish(!!key)
         if(key){
           result.textContent=''
@@ -586,7 +601,7 @@ export function setupRepeat(host:HTMLElement,g:Journey,sound:Sound,settings:HTML
         return
       }
       let word=commands.includes(recognized)?recognized:''
-      if(!sense())classify(audio,data.library.map(c=>bank[c]),-1,i=>{
+      if(provider==='Native')classify(audio,data.library.map(c=>bank[c]),-1,i=>{
         log.text(data.library[i])
         if(commands.includes(data.library[i]))word=data.library[i]
       },log.run)

@@ -23,8 +23,11 @@ function workerMain(){
           onAbort:fail,
           onRuntimeInitialized(){
             const Offline=scope[Symbol.for('sherpaOnnx.OfflineRecognizer')]
-            recognizer=new Offline({modelConfig:{tokens:'./tokens.txt',debug:0,
-              senseVoice:{model:'./sense-voice.onnx',language:'zh',useInverseTextNormalization:0}}},scope.Module)
+            const config=data.kid
+              ?{whisper:{encoder:'./encoder.int8.onnx',decoder:'./decoder.int8.onnx',
+                language:'en',task:'transcribe',tailPaddings:1000}}
+              :{senseVoice:{model:'./sense-voice.onnx',language:'zh',useInverseTextNormalization:0}}
+            recognizer=new Offline({modelConfig:{tokens:'./tokens.txt',debug:0,...config}},scope.Module)
             scope.postMessage(true)
           }
         }
@@ -48,6 +51,7 @@ function workerMain(){
 export class SenseLoadError extends Error {}
 
 export class SenseVoice{
+  constructor(readonly kid=false){}
   private worker?:Worker
   private ready?:Promise<void>
   private pending?:()=>void
@@ -73,7 +77,7 @@ export class SenseVoice{
       const timer=setTimeout(this.loading,30000)
       script.onload=()=>finish(script.payload)
       script.onerror=this.loading
-      script.src='./sensevoice/'+name+'.js'
+      script.src='./'+name+'.js'
       document.head.append(script)
     })
   }
@@ -98,10 +102,13 @@ export class SenseVoice{
     const url=URL.createObjectURL(new Blob(['('+workerMain.toString()+')()'],{type:'text/javascript'}))
     try{this.worker=new Worker(url)}finally{URL.revokeObjectURL(url)}
     const worker=this.worker
-    const runtime=await this.load<{size:number,parts:number,source:string,wasm:string}>('runtime')
+    type Manifest={size:number,parts:number,source:string}
+    const runtime=await this.load<Manifest & {wasm:string}>('sensevoice/runtime')
+    const dir=this.kid?'kid-whisper/':'sensevoice/'
+    if(this.kid)Object.assign(runtime,await this.load<Manifest>(dir+'manifest'),{kid:true})
     await this.send(worker,runtime.size)
     for(let i=0;i<runtime.parts;i++){
-      await this.send(worker,await this.load<string>('model-'+i))
+      await this.send(worker,await this.load<string>(dir+'model-'+i))
     }
     await this.send(worker,runtime)
   }
@@ -112,7 +119,7 @@ export class SenseVoice{
     const padded=new Float32Array(audio.length+6400)
     padded.set(audio,3200)
     const ready=this.ready??=this.init().catch(cause=>{
-      throw new SenseLoadError('SenseVoiceSmall failed to load',{cause})
+      throw new SenseLoadError('Speech model failed to load',{cause})
     })
     try{
       await ready
