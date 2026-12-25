@@ -6,7 +6,7 @@ import {stepLength,type Journey} from './game'
 
 // Each puff leaves the chimney in world coordinates. Neither a turn nor
 // opening the album should drag an old cloud along with the castle.
-function makeSmoke(scene:T.Scene,body:T.Group){
+function makeSmoke(scene:T.Scene,body:T.Group,chimneys:T.Bone[]){
   const puffs=Array.from({length:8},()=>({at:-10,origin:vec(),size:0,mouth:false}))
   const vapor=new T.MeshBasicMaterial({transparent:true,opacity:.65,depthWrite:false})
   // Soften the edge of each expanding lobe as it dissipates.
@@ -29,8 +29,9 @@ function makeSmoke(scene:T.Scene,body:T.Group){
     const cloud=puffs[next++%puffs.length]
     if(mouth)cloud.origin.set(0,.727,-2.29)
     else{
-      const {x,h,z}=stacks[outlet++%stacks.length]
-      cloud.origin.set(x,h+.04,z)
+      const i=outlet++%stacks.length,{x,h,z}=stacks[i],shaft=chimneys[i]
+      shaft.updateMatrix()
+      cloud.origin.set(x,h+.04,z).sub(shaft.position).applyMatrix4(shaft.matrix)
     }
     cloud.origin.applyMatrix4(body.matrixWorld)
     cloud.at=time;cloud.size=size;cloud.mouth=mouth
@@ -161,14 +162,15 @@ export function createCastle(scene:T.Scene){
   const a=new Assembly(), studs:T.Vector3[]=[]
   makeShell(a,studs)
   const jaw=makeFace(body,a,studs)
-  makeVillage(a,studs)
+  const village=makeVillage(a,studs)
   const {fins,rudder,flaps,look}=makeAppendages(body)
   const rotor=makeRotor(body,a),porch=makePorch(body,a),buoys=makeBuoys(body)
-  const smoke=makeSmoke(scene,body),wake=makeWake(scene)
+  const smoke=makeSmoke(scene,body,village.chimneys),wake=makeWake(scene)
   rivets(body,studs)
-  a.build(body,'hull')
+  village.build(body)
   const legs=makeLegs(root,body)
-  let gait=0
+  let gait=0,previousYaw=0,turn=0,upper=0,tip=0,cloth=0,wasWalking=false
+  let recoil=0,settle=1
   function update(g:Journey,dt:number){
     const {time,distance,openness}=g,moving=!!g.run||g.mode==='walking'
     const {afloat,tucked,fold,grip}=equipment(g)
@@ -184,7 +186,35 @@ export function createCastle(scene:T.Scene){
     const bob=afloat*.043*Math.sin(time*2.27)+g.airborne*.076*Math.sin(time*2.79)
     const stop=walking?0:Math.sin(pi*ease(time-g.stoppedAt,0,.57))*(1-fold)
     body.position.set(.073*sway,2.45-1.909*fold+.128*tucked-.633*grip+.142*bounce-.067*walk-.122*stop+bob,0)
-    body.rotation.set(pitch+.035*walk*Math.sin(phase*2)-.022*stop,.03*walk*Math.cos(phase),roll-.048*sway+.012*afloat*Math.sin(time*1.62))
+    // Filter only the extra walking motion. Terrain tilt and other travel
+    // modes must stay aligned with the feet and retractable equipment.
+    const grounded=g.travel==='walk'&&!g.change&&!g.run
+    const striding=grounded&&walking
+    const lean=grounded?-.104*sway:0
+    const delta=g.yaw-previousYaw
+    previousYaw=g.yaw
+    if(!grounded){
+      upper=tip=cloth=turn=recoil=0
+      settle=1
+    }else{
+      if(wasWalking&&!striding){
+        recoil=Math.abs(upper)>.025?upper:Math.sign(upper||1)*.044
+        settle=0
+      }
+      if(striding)settle=1
+      settle=Math.min(1,settle+dt/.61)
+      const follow=T.MathUtils.damp
+      const lag=striding&&wasWalking?Math.atan2(Math.sin(delta),Math.cos(delta)):0
+      turn=follow(T.MathUtils.clamp(turn-lag,-.145,.145),0,11,dt)
+      upper=follow(upper,lean,13,dt)
+      tip=follow(tip,upper,12,dt)
+      cloth=follow(cloth,tip,9,dt)
+    }
+    wasWalking=striding
+    const spring=-recoil*Math.sin(pi*settle)**2
+    // These rotations are relative to the already tilted hull.
+    village.pose(1.35*upper-lean+spring,turn,1.55*tip-lean+spring,4*(cloth-lean)+2*spring,time)
+    body.rotation.set(pitch+.035*walk*Math.sin(phase*2)-.022*stop,.03*walk*Math.cos(phase),roll+(grounded?lean:-.048*sway)+.012*afloat*Math.sin(time*1.62))
     body.updateMatrix()
     legs.update(g.stepDistance,walk,fold,grip,tucked,walking)
     const idle=g.mode==='idle'&&!g.change&&!tucked&&time-g.stoppedAt>1

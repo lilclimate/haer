@@ -124,7 +124,19 @@ const inspect=await build({
       const local=new T.Matrix4().copy(body.matrixWorld).invert().multiply(obj.matrixWorld)
       return obj.geometry.boundingBox.clone().applyMatrix4(local)
     }
-    Object.assign(window,{pose,update,draw,game,dimensions,part,box,coverage})
+    // Bounds per rigid piece, transformed by its live joint, in hull space.
+    const hull=part('hull'),{position,skinIndex}=hull.geometry.attributes
+    const bounds=hull.skeleton.bones.map(()=>new T.Box3())
+    for(let i=0;i<position.count;i++){
+      const k=skinIndex.getX(i)
+      if(k)bounds[k].expandByPoint(new T.Vector3().fromBufferAttribute(position,i))
+    }
+    function movingBounds(){
+      const inverse=hull.matrixWorld.clone().invert()
+      return bounds.slice(1).map((bound,i)=>bound.clone().applyMatrix4(
+        inverse.clone().multiply(hull.skeleton.bones[i+1].matrixWorld).multiply(hull.skeleton.boneInverses[i+1])))
+    }
+    Object.assign(window,{pose,update,draw,game,dimensions,part,box,coverage,movingBounds})
   `},
   format:'iife',bundle:true,write:false,
 })
@@ -218,11 +230,14 @@ try{
           const {afloat,tucked}=update(1/60)
           const c=game.change
           if(c&&c.from!=='fly'&&c.to!=='fly'&&tucked>0&&afloat<1)throw Error('Unsupported legs at shore')
+          const village=movingBounds()
+          const roof=Math.max(...village.map(b=>b.max.y))
+          const sill=Math.min(...village.map(b=>b.min.y))
           if(game.rotorSpeed>0){
             for(const s of [-1,1]){
               const wing=part('blade'+s)
               if(!wing.visible||wing.rotation.z!==0)throw Error('Rotor turned while folded')
-              check('rotor',box(wing.name).min.y-box('hull').max.y)
+              check('rotor',box(wing.name).min.y-Math.max(roof,box('hull').max.y))
             }
           }
           for(const s of [-1,1]){
@@ -231,8 +246,10 @@ try{
             if(!tank.geometry.boundingBox)tank.geometry.computeBoundingBox()
             const radius=tank.scale.y*tank.geometry.boundingBox.max.y
             check('fin',fin.min.y-tank.position.y-radius)
+            check('homes-tank',sill-tank.position.y-radius)
             if(!part('porch').visible)continue
             const deck=box('landing'+s),rail=box('sideRail'+s)
+            check('homes-deck',sill-Math.max(deck.max.y,rail.max.y,box('porch').max.y))
             check('deck',box('jaw').min.y-box('porch').max.y)
             check('chin',Math.max(box('jaw').min.z-box('rail').max.z,box('jaw').min.y-box('rail').max.y))
             check('lamp',fin.min.y-rail.max.y)
@@ -271,10 +288,65 @@ try{
   await stage('balcony',120,{})
   await stage('fly',144,{})
   console.log('Equipment clearances (metres)',margins)
-  for(const key of ['rotor','fin','deck','chin','lamp','paddle','piston'])assert.ok(margins[key]>0,key+' '+margins[key])
+  for(const key of ['rotor','fin','deck','chin','lamp','paddle','piston','homes-tank','homes-deck'])assert.ok(margins[key]>0,key+' '+margins[key])
   console.log('Maximum model render cost, excluding ground',peak)
   assert.ok(peak.triangles<=60000&&peak.calls<=30)
   assert.deepEqual(faults,[])
+
+  // Capture opposite strides with the same camera and the same terrain.
+  await page.evaluate(()=>pose(0,32,0))
+  for(const [start,name] of [[0,'lean-right'],[60,'lean-left']]){
+    await page.evaluate(start=>{
+      game.mode='walking'
+      for(let i=start;i<start+(start?40:60);i++){
+        game.distance=(i+1)*1.65/60
+        update(1/60)
+      }
+    },start)
+    await snap(name,'oblique')
+  }
+  const layers=await page.evaluate(()=>{
+    pose(0,32,0)
+    const body=part('body'),house=part('attic'),shaft=part('stack1'),cloth=part('laundry')
+    const base=house.position.clone(),rest=house.quaternion.clone()
+    const rolls=[],turns=[],stop=[]
+    const frame=()=>{
+      update(1/60)
+      if(!house.position.equals(base))throw Error('Foundation slipped')
+      return [body.rotation.z,body.rotation.z+house.quaternion.clone().multiply(rest.clone().invert()).z*2,
+        body.rotation.z+shaft.rotation.z,cloth.rotation.x]
+    }
+    game.mode='walking'
+    for(let i=0;i<125;i++){
+      game.distance=i/60*1.65
+      rolls.push(frame())
+    }
+    for(let i=0;i<35;i++){
+      game.yaw+=.028
+      frame()
+      turns.push(house.rotation.y)
+    }
+    game.mode='idle'
+    for(let i=0;i<90;i++)stop.push(frame())
+    const peaks=[0,1,2].map(k=>{
+      const cycle=rolls.slice(80,120).map(row=>-row[k])
+      return cycle.indexOf(Math.max(...cycle))
+    })
+    const residual=house.quaternion.angleTo(rest)
+    const other=[]
+    for(const travel of ['climb','fly','swim']){
+      pose(0,32,0,travel,'walking',.5)
+      other.push(house.quaternion.angleTo(rest),shaft.rotation.z,cloth.rotation.x)
+    }
+    return {peaks,lean:Math.max(...rolls.map(row=>row[0])),turn:turns.at(-1)+.296,
+      swing:Math.max(...rolls.map(row=>Math.abs(row[3]))),residual,other,
+      rebound:stop[18][1]*stop[0][1],end:stop.at(-1)}
+  })
+  console.log('Layered gait at 60 fps',layers)
+  const [lower,upper,chimney]=layers.peaks
+  assert.ok(lower<upper&&upper<chimney&&layers.lean>.09&&layers.swing>.1)
+  assert.ok(layers.turn<-.05&&layers.rebound<0&&layers.residual<.001)
+  assert.ok([...layers.end,...layers.other].every(x=>Math.abs(x)<.001))
 
   const checks=await page.evaluate(()=>{
     let maxGap=0,maxSlide=0,maxToeGap=0,maxToeSlide=0,pairs=0,swaps=0,turnPairs=0

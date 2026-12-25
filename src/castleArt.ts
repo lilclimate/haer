@@ -291,11 +291,102 @@ export const stacks=[
   {x:.846,z:.908,h:3.53,r:.138,lean:.22},
   {x:1.294,z:.448,h:2.969,r:.11,lean:.161}
 ]
+// Keep each foundation fixed while its upper storey follows the stride.
 export function makeVillage(a:Assembly,studs:T.Vector3[]){
-  a.join(cottage(1.09,.651,red),.817,2.759,-.98,-.296,-.042)
-  a.join(cottage(.903,.645,blue,true),-1.349,1.84,-1.027,.397,.076)
-  a.join(cottage(.866,.514,red),-1.194,1.19,1.137,2.342,-.112)
-  a.join(cottage(1.095,.577,blue),.551,1.425,1.477,-2.864,.064)
+  // One rigid bone per moving piece. Bake the rest pose into hull space
+  // so the whole village shares the hull draw call and casts one shadow.
+  const base=new T.Bone()
+  const bones=[base],pieces:T.BufferGeometry[]=[]
+  function joint(part:Assembly,name:string,x:number,y:number,z:number,parent=base){
+    const bone=new T.Bone()
+    bone.name=name
+    bone.position.set(x,y,z)
+    parent.add(bone)
+    bones.push(bone)
+    pieces.push(part.geometry())
+    return bone
+  }
+  function build(body:T.Group){
+    pieces.unshift(a.geometry())
+    base.updateMatrixWorld(true)
+    pieces.forEach((geometry,i)=>{
+      geometry.applyMatrix4(bones[i].matrixWorld)
+      const count=geometry.attributes.position.count
+      const indices=new Uint16Array(count*4),weights=new Float32Array(count*4)
+      for(let j=0;j<count;j++){
+        indices[j*4]=i
+        weights[j*4]=1
+      }
+      geometry.setAttribute('skinIndex',new T.BufferAttribute(indices,4))
+      geometry.setAttribute('skinWeight',new T.BufferAttribute(weights,4))
+    })
+    const hull=new T.SkinnedMesh(mergeGeometries(pieces),metal)
+    pieces.length=0
+    hull.name='hull'
+    hull.castShadow=hull.receiveShadow=true
+    hull.add(base)
+    hull.bind(new T.Skeleton(bones))
+    body.add(hull)
+  }
+  const attic=cottage(1.09,.651,red)
+  attic.box(wood,.305,.871,0,.36,.055,.36,0,-.61)
+  attic.box(blue,.328,.901,0,.28,.047,.29,0,-.61)
+  attic.box(copper,.35,.928,0,.029,.025,.3,0,-.61)
+  const mill=new Assembly()
+  attic.drum(wood,0,.81,-.51,.046,.32,.046,'z')
+  for(let i=0;i<4;i++){
+    const sail=new Assembly()
+    sail.box(wood,0,.162,0,.028,.31,.033)
+    sail.box(plaster,.04,.21,0,.089,.19,.021)
+    mill.join(sail,0,0,0,0,i*pi/2)
+  }
+  mill.drum(copper,0,0,-.03,.063,.06,.063,'z')
+  const balcony=cottage(1.095,.577,blue)
+  for(const x of [-.27,.27]){
+    for(const side of [-1,1])balcony.box(red,x+side*.13,.313,-.45,.054,.311,.027,0,side*.11)
+    balcony.drum(rust,x,.139,-.56,.062,.124,.096)
+    for(const side of [-1,1]){
+      balcony.ball(0x558244,x+side*.046,.225,-.56,.066,.06,.052)
+      balcony.ball(0xffbd44,x+side*.05,.285,-.56,.04)
+    }
+  }
+  const homes=[
+    joint(attic,'attic',.817,2.759,-.98),
+    joint(cottage(.903,.645,blue,true),'doorHouse',-1.349,1.84,-1.027),
+    joint(cottage(1.04,.405,red),'lowHouse',-1.194,1.19,1.137),
+    joint(balcony,'balconyHouse',.551,1.425,1.477)
+  ]
+  const windmill=joint(mill,'windmill',0,.81,-.682,homes[0])
+  const angles=[[-.296,-.042],[.397,.076],[2.342,-.112],[-2.864,.064]]
+  // A stepped timber walk wraps around the rear service ladder.
+  for(let i=0;i<10;i++){
+    const x=-1.4+i*.145,y=1.14+Math.min(5,Math.max(0,i-1))*.086
+    a.box(wood,x,y,2.06,.139,.079,.38)
+    if(i%3===0){
+      a.drum(iron,x,y+.134,2.23,.023,.32)
+      a.ball(copper,x,y+.30,2.23,.04)
+      if(i<9)a.rod(iron,.035,vec(x,y,2.18),vec(x,y-.37,1.57))
+    }
+  }
+  a.pipe(copper,.022,vec(-1.4,1.44,2.23),vec(-.965,1.612,2.23),vec(-.53,1.87,2.23),vec(-.095,1.87,2.23))
+  a.box(wood,-1.37,1.14,1.823,.37,.07,.48)
+  a.box(wood,.08,1.48,1.94,.24,.079,.34)
+  for(const side of [-1,1]){
+    const x=side*1.76
+    a.box(plate,x*.94,1.14,-.14,.36,.72,.79,.07)
+    a.drum(iron,x,1.14,-.14,.316,.22,.316,'x')
+    a.pipe(copper,.045,vec(x,1.55,-.62),vec(x,1.65,-.19),vec(x,1.58,.34),vec(x*.84,1.23,.58))
+    const gear=new Assembly()
+    gear.put(new T.TorusGeometry(.217,.043,6,20),copper,0,0,0)
+    for(let i=0;i<12;i++){
+      const t=i*tau/12
+      gear.box(copper,-.265*Math.sin(t),.265*Math.cos(t),0,.067,.078,.074,0,t)
+      if(i%4===0)gear.box(rust,0,0,0,.039,.412,.053,0,t)
+    }
+    gear.drum(edge,0,0,0,.066,.135,.066,'z')
+    a.join(gear,side*1.902,1.14,-.14,side*pi/2)
+  }
+  const chimneys:T.Bone[]=[]
   // A crooked skylight, gutters and roof vents interrupt the large main dome.
   a.drum(iron,-.052,3.531,-.663,.352,.144,.325)
   a.drum(plate,-.052,3.66,-.663,.278,.194,.267)
@@ -310,14 +401,18 @@ export function makeVillage(a:Assembly,studs:T.Vector3[]){
     const top=vec(x,h,z),dir=vec().subVectors(top,elbow).normalize()
     const at=(d:number)=>top.clone().addScaledVector(dir,-d)
     a.pipe(iron,r*1.26,vec(.7*x,1.049,z-.18),vec(x-lean,1.43,z-.09),elbow,at(h-2.109))
-    a.rod(i===1?rust:plate,r*1.14,elbow,top,r,14)
+    const shaft=new Assembly()
+    shaft.rod(i===1?rust:plate,r*1.14,elbow,top,r,14)
     for(const d of [.035,.254,.702,h-1.973]){
-      a.rod(iron,r*1.34,at(d+.078),at(d),r*1.31,12)
-      a.rod(copper,r*1.35,at(d+.034),at(d+.013),r*1.35,12)
+      shaft.rod(iron,r*1.34,at(d+.078),at(d),r*1.31,12)
+      shaft.rod(copper,r*1.35,at(d+.034),at(d+.013),r*1.35,12)
     }
-    a.rod(plate,r*1.07,at(.259),at(.07),r*1.351,14)
-    a.rod(iron,r,at(.024),top,r,14)
-    a.put(new T.TorusGeometry(r*1.17,r*.163,6,16),plate,x,h-.014,z,pi/2)
+    shaft.rod(plate,r*1.07,at(.259),at(.07),r*1.351,14)
+    shaft.rod(iron,r,at(.024),top,r,14)
+    shaft.put(new T.TorusGeometry(r*1.17,r*.163,6,16),plate,x,h-.014,z,pi/2)
+    const stack=joint(shaft,'stack'+i,elbow.x,elbow.y,elbow.z)
+    pieces[pieces.length-1].translate(-elbow.x,-elbow.y,-elbow.z)
+    chimneys.push(stack)
   }
   for(const s of [-1,1]){
     // Angled observation turrets, with movable vents below the gallery.
@@ -344,16 +439,29 @@ export function makeVillage(a:Assembly,studs:T.Vector3[]){
     a.pipe(iron,.026,vec(x,.432,1.337),vec(x,.745,1.872),vec(x,1.948,1.901),vec(x,2.193,1.51))
   }
   for(let i=0;i<8;i++)a.drum(copper,-.438,.771+i*.189,1.936,.018,.371,.018,'x',6)
-  a.pipe(wood,.012,vec(-1.394,1.865,1.504),vec(-.623,1.764,1.952),vec(.098,2.08,1.769))
-  for(let i=0;i<3;i++){
-    a.box([plaster,blue,rust][i],-1.102+i*.177,1.64,1.778+.078*i,.141,.246,.022,0,.117-i*.109,-.458)
-  }
+  a.pipe(wood,.012,vec(-1.394,2.126,1.504),vec(-.76,2.016,1.952),vec(.098,2.22,1.769))
+  const linen=new Assembly()
+  for(let i=0;i<3;i++)linen.box([plaster,blue,rust][i],(i-1)*.177,-.117,(i-1)*.078,.141,.246,.022,0,.117-i*.109,-.458)
+  const laundry=joint(linen,'laundry',-.925,2.023,1.902)
   for(const [x,y,z,angle] of [[.054,2.864,-1.648,.19],[-1.734,2.314,.249,1.96],[1.572,1.362,.567,-1.782]]){
     a.box(rust,x,y,z,.321,.247,.042,0,.126,angle)
     for(const s of [-1,1])for(const t of [-1,1]){
       studs.push(vec(s*.113,t*.089,-.025).applyAxisAngle(vec(0,1),angle).add(vec(x,y,z)))
     }
   }
+  const lateral=vec(0,0,1)
+  function pose(roll:number,turn:number,tip:number,flutter:number,time:number){
+    // Use the hull's axis even for cottages facing backwards.
+    homes.forEach((home,i)=>{
+      home.rotation.set(0,angles[i][0]+turn,angles[i][1],'YZX')
+      home.rotateOnWorldAxis(lateral,roll)
+    })
+    for(const stack of chimneys)stack.rotation.z=tip
+    laundry.rotation.x=flutter
+    windmill.rotation.z=time*.86
+  }
+  pose(0,0,0,0,0)
+  return {build,chimneys,pose}
 }
 
 export function makeAppendages(body:T.Group){
